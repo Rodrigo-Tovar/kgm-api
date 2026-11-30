@@ -12,6 +12,9 @@ import { MateriasModule } from './materias/materias.module';
 import { AsignacionesAcademicasModule } from './asignaciones-academicas/asignaciones-academicas.module';
 import { DocumentosModule } from './documentos/documentos.module';
 import { CiclosEscolaresModule } from './ciclos-escolares/ciclos-escolares.module';
+import { GradosGruposModule } from './grados-grupos/grados-grupos.module';
+import { AuthModule } from './auth/auth.module';
+import { UsuariosModule } from './usuarios/usuarios.module';
 
 @Module({
   imports: [
@@ -24,7 +27,10 @@ import { CiclosEscolaresModule } from './ciclos-escolares/ciclos-escolares.modul
     AsignacionesAcademicasModule,
     DocumentosModule,
     ReportesModule,
-    CiclosEscolaresModule
+    CiclosEscolaresModule,
+    GradosGruposModule,
+    AuthModule,
+    UsuariosModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
