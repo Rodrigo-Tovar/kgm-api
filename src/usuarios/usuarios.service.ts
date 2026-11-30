@@ -143,7 +143,7 @@ export class UsuariosService {
         resultado = await this.prisma.usuario.create({
           data: {
             escuelaId: actual.escuelaId,
-            email: dto.email.trim().toLocaleLowerCase(),
+            email: dto.email.trim().toLowerCase(),
             password,
             rol: dto.rol,
             administrador: {
@@ -250,7 +250,7 @@ export class UsuariosService {
         const usuario = await tx.usuario.create({
           data: {
             escuelaId,
-            email: perfil.correo.trim().toLocaleLowerCase(),
+            email: perfil.correo.trim().toLowerCase(),
             password,
             rol,
           },

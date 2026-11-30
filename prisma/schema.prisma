@@ -300,6 +300,7 @@ model Usuario {
   email         String         @unique @db.VarChar(255)
   password      String         @db.VarChar(255)
   rol           String         @db.VarChar(50)
+  tokenVersion  Int            @default(0) @map("tokenversion")
   createdAt     DateTime?      @default(now()) @map("created_at") @db.Timestamptz(6)
   administrador Administrador?
   docente       Docente?
