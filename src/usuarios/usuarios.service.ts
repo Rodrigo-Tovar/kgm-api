@@ -220,25 +220,28 @@ export class UsuariosService {
                 where: {
                   id: perfilId,
                   escuelaId,
-                  usuarioId: null,
                   estado: 'ACTIVO',
                   correo: { not: null },
                 },
-                select: { id: true, correo: true },
+                select: { id: true, correo: true, usuarioId: true },
               })
             : await tx.tutor.findFirst({
                 where: {
                   id: perfilId,
                   escuelaId,
-                  usuarioId: null,
                   correo: { not: null },
                 },
-                select: { id: true, correo: true },
+                select: { id: true, correo: true, usuarioId: true },
               });
 
         if (!perfil) {
           throw new NotFoundException(
             'No se encontró el perfil en la escuela autenticada.',
+          );
+        }
+        if (perfil.usuarioId !== null) {
+          throw new ConflictException(
+            'El perfil ya fue vinculado a otro usuario. Actualiza la lista e inténtalo de nuevo.',
           );
         }
         if (!perfil.correo?.trim()) {
@@ -299,5 +302,4 @@ export class UsuariosService {
       throw error;
     }
   }
-
 }
