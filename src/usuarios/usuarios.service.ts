@@ -8,8 +8,10 @@ import { Prisma } from '../generated/prisma/client';
 import { unlink } from 'node:fs/promises';
 import { PasswordService } from '../auth/password.service';
 import { PrismaService } from '../prisma/prisma.service';
-import type { UsuarioAutenticado } from '../auth/auth.types';
+import type { RolUsuario, UsuarioAutenticado } from '../auth/auth.types';
 import type { CrearUsuarioDto } from './dto/crear-usuario.dto';
+import type { ListarUsuariosQueryDto } from './dto/listar-usuarios-query.dto';
+import { CATALOGO_ROLES } from './roles.catalog';
 import {
   guardarFotoAdministrador,
   type FotoAdministradorGuardada,
@@ -30,6 +32,116 @@ export class UsuariosService {
     private readonly prisma: PrismaService,
     private readonly passwords: PasswordService,
   ) {}
+
+
+  listarRoles() {
+    return CATALOGO_ROLES;
+  }
+
+  async listarUsuarios(
+    actual: UsuarioAutenticado,
+    filtros: ListarUsuariosQueryDto,
+  ) {
+    // HU-4.5 todavía no agrega estado a Usuario. Mientras tanto todos los
+    // usuarios existentes se consideran activos; el filtro se mantiene listo
+    // para la pantalla y para no mezclar responsabilidades entre historias.
+    if (filtros.estado === 'INACTIVO') return [];
+
+    const usuarios = await this.prisma.usuario.findMany({
+      where: {
+        escuelaId: actual.escuelaId,
+        ...(filtros.rol ? { rol: filtros.rol } : {}),
+      },
+      include: {
+        administrador: true,
+        docente: true,
+        tutor: true,
+      },
+      orderBy: [{ rol: 'asc' }, { email: 'asc' }],
+    });
+
+    const resumen = usuarios.map((usuario) => this.resumenUsuario(usuario));
+    const buscar = filtros.buscar?.trim().toLocaleLowerCase();
+    if (!buscar) return resumen;
+
+    return resumen.filter((usuario) =>
+      `${usuario.nombre} ${usuario.email}`.toLocaleLowerCase().includes(buscar),
+    );
+  }
+
+  async actualizarRol(
+    actual: UsuarioAutenticado,
+    usuarioId: number,
+    rol: RolUsuario,
+  ) {
+    const existente = await this.prisma.usuario.findFirst({
+      where: { id: usuarioId, escuelaId: actual.escuelaId },
+      include: { administrador: true, docente: true, tutor: true },
+    });
+
+    if (!existente) {
+      throw new NotFoundException(
+        'No se encontró el usuario dentro de la escuela autenticada.',
+      );
+    }
+
+    if (existente.rol === rol) return this.resumenUsuario(existente);
+
+    const actualizado = await this.prisma.usuario.update({
+      where: { id: usuarioId },
+      data: {
+        rol,
+        // El cambio de rol debe aplicarse de inmediato. Al incrementar la
+        // versión se invalidan access/refresh tokens emitidos con el rol previo.
+        tokenVersion: { increment: 1 },
+      },
+      include: { administrador: true, docente: true, tutor: true },
+    });
+
+    return {
+      ...this.resumenUsuario(actualizado),
+      sesionAnteriorRevocada: true,
+    };
+  }
+
+  private resumenUsuario(usuario: {
+    id: number;
+    email: string;
+    rol: string;
+    createdAt: Date | null;
+    administrador: { nombre: string } | null;
+    docente: { nombre: string; apellidoPaterno: string; apellidoMaterno: string | null } | null;
+    tutor: { nombre: string; apellidoPaterno: string; apellidoMaterno: string | null } | null;
+  }) {
+    const nombre =
+      usuario.administrador?.nombre?.trim() ||
+      [
+        usuario.docente?.nombre,
+        usuario.docente?.apellidoPaterno,
+        usuario.docente?.apellidoMaterno,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .trim() ||
+      [
+        usuario.tutor?.nombre,
+        usuario.tutor?.apellidoPaterno,
+        usuario.tutor?.apellidoMaterno,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .trim() ||
+      usuario.email;
+
+    return {
+      id: usuario.id,
+      nombre,
+      email: usuario.email,
+      rol: usuario.rol,
+      estado: 'ACTIVO' as const,
+      createdAt: usuario.createdAt,
+    };
+  }
 
   async listarOpciones(
     escuelaId: number,

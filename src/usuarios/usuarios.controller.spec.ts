@@ -19,6 +19,17 @@ describe('UsuariosController authorization', () => {
   let jwtService: JwtService;
   const prisma = { usuario: { findUnique: jest.fn() } };
   const service = {
+    listarUsuarios: jest.fn().mockResolvedValue([]),
+    listarRoles: jest.fn().mockReturnValue([]),
+    actualizarRol: jest.fn().mockResolvedValue({
+      id: 9,
+      nombre: 'Elena Cruz Sánchez',
+      email: 'elena@escuela.edu.mx',
+      rol: 'ADMINISTRADOR',
+      estado: 'ACTIVO',
+      createdAt: null,
+      sesionAnteriorRevocada: true,
+    }),
     listarOpciones: jest.fn().mockResolvedValue([]),
     crear: jest.fn().mockResolvedValue({
       id: 8,
@@ -134,6 +145,65 @@ describe('UsuariosController authorization', () => {
 
     expect(prisma.usuario.findUnique).not.toHaveBeenCalled();
     expect(service.listarOpciones).not.toHaveBeenCalled();
+  });
+
+  it('lists only through an authenticated administrator context', async () => {
+    await request(app.getHttpServer())
+      .get('/usuarios?rol=DOCENTE&estado=ACTIVO&buscar=Elena')
+      .set('Authorization', `Bearer ${await token('ADMINISTRADOR')}`)
+      .expect(200)
+      .expect([]);
+
+    expect(service.listarUsuarios).toHaveBeenCalledWith(
+      { sub: 5, escuelaId: 3, rol: 'ADMINISTRADOR' },
+      { rol: 'DOCENTE', estado: 'ACTIVO', buscar: 'Elena' },
+    );
+  });
+
+  it('rejects a teacher trying to list or change roles', async () => {
+    const auth = `Bearer ${await token('DOCENTE')}`;
+
+    await request(app.getHttpServer())
+      .get('/usuarios')
+      .set('Authorization', auth)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .patch('/usuarios/9/rol')
+      .set('Authorization', auth)
+      .send({ rol: 'ADMINISTRADOR' })
+      .expect(403);
+
+    expect(service.listarUsuarios).not.toHaveBeenCalled();
+    expect(service.actualizarRol).not.toHaveBeenCalled();
+  });
+
+  it('changes a role using the authenticated school context', async () => {
+    const response = await request(app.getHttpServer())
+      .patch('/usuarios/9/rol')
+      .set('Authorization', `Bearer ${await token('ADMINISTRADOR')}`)
+      .send({ rol: 'ADMINISTRADOR' })
+      .expect(200);
+
+    expect(response.body).toEqual(
+      expect.objectContaining({ rol: 'ADMINISTRADOR' }),
+    );
+
+    expect(service.actualizarRol).toHaveBeenCalledWith(
+      { sub: 5, escuelaId: 3, rol: 'ADMINISTRADOR' },
+      9,
+      'ADMINISTRADOR',
+    );
+  });
+
+  it('rejects an invalid role value before calling the service', async () => {
+    await request(app.getHttpServer())
+      .patch('/usuarios/9/rol')
+      .set('Authorization', `Bearer ${await token('ADMINISTRADOR')}`)
+      .send({ rol: 'SUPERADMIN' })
+      .expect(400);
+
+    expect(service.actualizarRol).not.toHaveBeenCalled();
   });
 
   it('requires an administrator to register a user', async () => {
