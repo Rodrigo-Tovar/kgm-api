@@ -448,6 +448,15 @@ async function main() {
 
   const fechaCreacionCicloAnterior = new Date('2025-08-25T12:00:00.000Z');
   const inscripcionesActuales = new Map<number, string>();
+  await prisma.alumnoGrupo.updateMany({
+    where: {
+      escuelaId: escuelaDesarrollo.id,
+      alumnoId: { in: [...alumnos.values()].map((alumno) => alumno.id) },
+      activo: true,
+    },
+    data: { activo: false },
+  });
+
   for (const [matricula, datosAlumno] of alumnos) {
     const grupo = grupos.get(datosAlumno.grupo);
     if (!grupo) throw new Error(`No se encontró el grupo ${datosAlumno.grupo}.`);
