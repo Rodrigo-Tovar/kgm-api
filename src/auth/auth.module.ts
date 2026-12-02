@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -8,7 +8,9 @@ import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { PasswordService } from './password.service';
 import { RolesGuard } from './roles.guard';
+import { EscuelaScopeGuard } from './escuela-scope.guard';
 
+@Global()
 @Module({
   imports: [
     PrismaModule,
@@ -34,7 +36,14 @@ import { RolesGuard } from './roles.guard';
     PasswordService,
     JwtAuthGuard,
     RolesGuard,
+    EscuelaScopeGuard,
   ],
-  exports: [JwtModule, JwtAuthGuard, RolesGuard, PasswordService],
+  exports: [
+    JwtModule,
+    JwtAuthGuard,
+    RolesGuard,
+    EscuelaScopeGuard,
+    PasswordService,
+  ],
 })
 export class AuthModule {}

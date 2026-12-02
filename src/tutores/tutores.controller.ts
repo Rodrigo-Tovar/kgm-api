@@ -6,11 +6,18 @@ import {
   ParseIntPipe,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { EscuelaScopeGuard } from '../auth/escuela-scope.guard';
 import { CrearTutorDto } from './dto/crear-tutor.dto';
 import { TutoresService } from './tutores.service';
 
 @Controller('tutores')
+@UseGuards(JwtAuthGuard, RolesGuard, EscuelaScopeGuard)
+@Roles('ADMINISTRADOR')
 export class TutoresController {
   constructor(private readonly tutoresService: TutoresService) {}
 
