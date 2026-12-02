@@ -30,6 +30,7 @@ type PerfilNombre = {
   nombre: string;
   apellidoPaterno: string;
   apellidoMaterno: string | null;
+  fotoUrl?: string | null;
 };
 
 type UsuarioConPerfiles = {
@@ -38,7 +39,7 @@ type UsuarioConPerfiles = {
   email: string;
   rol: string;
   tokenVersion: number;
-  administrador: { nombre: string } | null;
+  administrador: { nombre: string; fotoUrl: string | null } | null;
   docente: PerfilNombre | null;
   tutor: PerfilNombre | null;
 };
@@ -207,6 +208,10 @@ export class AuthService {
       email: usuario.email,
       rol,
       nombre: this.calcularNombre(usuario),
+      foto:
+        usuario.administrador?.fotoUrl ??
+        usuario.docente?.fotoUrl ??
+        null,
     };
   }
 

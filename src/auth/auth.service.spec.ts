@@ -80,7 +80,10 @@ describe('AuthService', () => {
     prisma.usuario.findFirst.mockResolvedValue({
       ...usuarioBase,
       email: 'admin@kgm.test',
-      administrador: { nombre: 'Ana Administradora' },
+      administrador: {
+        nombre: 'Ana Administradora',
+        fotoUrl: '/uploads/administradores/ana.png',
+      },
     });
 
     const resultado = await service.iniciarSesion({
@@ -117,6 +120,7 @@ describe('AuthService', () => {
         email: 'admin@kgm.test',
         rol: 'ADMINISTRADOR',
         nombre: 'Ana Administradora',
+        foto: '/uploads/administradores/ana.png',
       },
     });
   });
@@ -252,6 +256,7 @@ describe('AuthService', () => {
         email: 'persona@kgm.test',
         rol: 'ADMINISTRADOR',
         nombre: 'Ana Administradora',
+        foto: null,
       },
     });
   });
