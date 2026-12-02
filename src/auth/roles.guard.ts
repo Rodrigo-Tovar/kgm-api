@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_REQUERIDOS } from './roles.decorator';
@@ -10,6 +11,8 @@ import type { RolUsuario, UsuarioAutenticado } from './auth.types';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
+  private readonly logger = new Logger('RBAC');
+
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
@@ -21,11 +24,24 @@ export class RolesGuard implements CanActivate {
 
     const request = context
       .switchToHttp()
-      .getRequest<{ user?: UsuarioAutenticado }>();
+      .getRequest<{
+        user?: UsuarioAutenticado;
+        method?: string;
+        originalUrl?: string;
+        url?: string;
+      }>();
     if (!request.user || !roles.includes(request.user.rol)) {
-      throw new ForbiddenException(
-        'Tu rol no tiene permiso para realizar esta acción.',
+      this.logger.warn(
+        JSON.stringify({
+          evento: 'RBAC_ACCESS_DENIED',
+          usuarioId: request.user?.sub ?? null,
+          rol: request.user?.rol ?? null,
+          metodo: request.method ?? null,
+          ruta: request.originalUrl ?? request.url ?? null,
+          rolesPermitidos: roles,
+        }),
       );
+      throw new ForbiddenException('Acceso denegado para este rol.');
     }
     return true;
   }
