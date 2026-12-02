@@ -164,11 +164,11 @@ export class AlumnosService {
       return nuevoAlumno;
     });
 
-    return this.obtenerPorId(alumno.id);
+    return this.obtenerPorId(alumno.id, dto.escuelaId);
   }
-  async obtenerPorId(id: number) {
-    const alumno = await this.prisma.alumno.findUnique({
-      where: { id },
+  async obtenerPorId(id: number, escuelaId: number) {
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id, escuelaId },
       include: {
         alumnogrupo: {
           where: { activo: true },
@@ -424,9 +424,13 @@ export class AlumnosService {
     return alumnoActualizado;
   }
 
-  async actualizar(id: number, dto: ActualizarAlumnoDto) {
-    const existe = await this.prisma.alumno.findUnique({
-      where: { id },
+  async actualizar(
+    id: number,
+    dto: ActualizarAlumnoDto,
+    escuelaId: number,
+  ) {
+    const existe = await this.prisma.alumno.findFirst({
+      where: { id, escuelaId },
       include: {
         alumnogrupo: {
           where: { activo: true },
@@ -539,7 +543,7 @@ export class AlumnosService {
       }
     });
 
-    return this.obtenerPorId(id);
+    return this.obtenerPorId(id, escuelaId);
   }
 
   private async validarEscuela(escuelaId: number) {

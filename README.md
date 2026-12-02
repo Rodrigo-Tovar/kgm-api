@@ -9,7 +9,7 @@ API del sistema de expediente estudiantil KGM, construida con **NestJS 12**, **P
 
 ## Variables de entorno
 
-Create a local `.env` file and keep it out of version control.
+Crea un archivo `.env` local y mantenlo fuera de Git. Puedes partir de `.env.example`.
 
 | Variable | Descripción | Valor por defecto |
 | --- | --- | --- |
@@ -18,10 +18,17 @@ Create a local `.env` file and keep it out of version control.
 | `API_PORT` | Puerto del host para la API | `3000` |
 | `APP_PORT` | Puerto del host para el frontend `kgm-app` | `5173` |
 | `ADMINER_PORT` | Puerto del host para Adminer | `8081` |
-| `ESCUELA_ID` | Escuela seleccionada por el front mientras no haya autenticación | `1` |
+| `ESCUELA_ID` | Escuela usada por los módulos heredados que aún no tienen autenticación | `1` |
 | `PORT` | Puerto interno de NestJS (solo ejecución local) | `3000` |
 | `DATABASE_URL` | Cadena de conexión de Prisma (solo ejecución local) | `postgresql://kgm:kgm@localhost:5432/kgm?schema=public` |
-| `JWT_SECRET` | Secreto aleatorio de al menos 32 bytes para firmar sesiones | Obligatorio |
+| `JWT_SECRET` | Secreto aleatorio de al menos 32 bytes para firmar los access tokens | Obligatorio |
+| `JWT_REFRESH_SECRET` | Secreto aleatorio de al menos 32 bytes, distinto de `JWT_SECRET`, para firmar los refresh tokens | Obligatorio |
+| `ACCESS_TOKEN_TTL` | Duración del access token en segundos | `900` |
+| `REFRESH_TOKEN_TTL` | Duración del refresh token y de su cookie en segundos | `604800` |
+| `REFRESH_COOKIE_NAME` | Nombre de la cookie HttpOnly del refresh token | `kgm_refresh` |
+| `COOKIE_SECURE` | Marca la cookie como `Secure` | `true` cuando `NODE_ENV=production` |
+| `COOKIE_SAME_SITE` | Política SameSite de la cookie (`lax`, `strict` o `none`) | `lax` |
+| `COOKIE_DOMAIN` | Dominio opcional de la cookie | Vacío |
 | `ADMIN_BOOTSTRAP_SECRET` | Secreto temporal de al menos 32 bytes para aprovisionar el primer administrador de una escuela | Obligatorio solo durante el bootstrap |
 | `CORS_ORIGINS` | Orígenes web permitidos, separados por coma | En desarrollo: `http://localhost:5173`; en producción: configurar explícitamente |
 | `NODE_ENV` | Entorno de ejecución | En producción debe ser `production` |
@@ -36,7 +43,7 @@ $bytes = New-Object byte[] 48
 [Convert]::ToBase64String($bytes)
 ```
 
-Guarda una salida como `JWT_SECRET` y otra como `ADMIN_BOOTSTRAP_SECRET` en el gestor de secretos del despliegue (o en `.env` local, ignorado por Git). La API no inicia si falta `JWT_SECRET` o si tiene menos de 32 bytes.
+Guarda una salida como `JWT_SECRET`, otra como `JWT_REFRESH_SECRET` (deben ser distintas) y otra como `ADMIN_BOOTSTRAP_SECRET` en el gestor de secretos del despliegue (o en `.env` local, ignorado por Git). La API no inicia si falta alguno de los dos secretos JWT o si miden menos de 32 bytes.
 
 ## Stack completo en Docker
 
@@ -62,22 +69,31 @@ docker compose up -d --build
 
 > `docker compose down -v` elimina permanentemente los datos de la base y las fotos locales. No lo uses para aplicar cambios de esquema.
 
-### HU 4.2: crear usuarios y preparar el primer administrador
+### Autenticación, sesiones y alta de usuarios
 
 La API ofrece estos endpoints:
 
-- `POST /auth/login`: acepta `email` y `password`; devuelve un bearer token válido durante 15 minutos.
+- `POST /auth/login`: acepta `email` y `password`; devuelve un access token de 15 minutos y establece el refresh token en una cookie HttpOnly.
+- `POST /auth/refresh`: usa la cookie del refresh token y devuelve un access token nuevo. No rota el refresh ni lo expone en el cuerpo.
+- `POST /auth/logout`: borra la cookie e incrementa `tokenVersion`, revocando todas las sesiones del usuario. Responde `204`.
+- `POST /auth/register`: requiere sesión de administrador; recibe JSON con `rol` (`DOCENTE` o `TUTOR`), `perfilId` y `password`. La escuela se toma del token y el correo del perfil.
 - `GET /usuarios/opciones?rol=DOCENTE|TUTOR`: requiere `Authorization: Bearer <token>` de un administrador. Devuelve únicamente perfiles de la misma escuela, activos (para docentes), con correo y todavía sin usuario vinculado.
-- `POST /usuarios`: requiere sesión de administrador. Para `DOCENTE` y `TUTOR`, recibe JSON con `rol`, `perfilId` y `password`; para `ADMINISTRADOR`, recibe multipart con `rol`, `nombre`, `email`, `telefono`, `password` y una foto opcional.
+- `POST /usuarios`: requiere sesión de administrador. Para `ADMINISTRADOR`, recibe multipart con `rol`, `nombre`, `email`, `telefono`, `password` y una foto opcional. Para `DOCENTE` y `TUTOR` se mantiene por compatibilidad, aunque el frontend usa `/auth/register`.
 - `POST /auth/bootstrap-admin`: ruta operativa, protegida por `x-admin-bootstrap-secret`, para crear el primer administrador de una escuela. Solo funciona cuando esa escuela todavía no tiene un usuario con rol de administrador.
+
+**Access y refresh:** el access token viaja en `Authorization: Bearer` y dura `ACCESS_TOKEN_TTL` (15 minutos por defecto). El refresh dura `REFRESH_TOKEN_TTL` (7 días por defecto) y se guarda en la cookie `kgm_refresh` con `HttpOnly`, `Path=/auth` y `SameSite=Lax`. El refresh nunca se devuelve en el body y no se rota: es válido hasta expirar o hasta un logout/revocación.
+
+**Revocación:** `Usuario.tokenVersion` (columna `tokenversion`) se incluye en el access y el refresh. El `JwtAuthGuard` lo compara contra la base de datos en cada request protegido; si no coincide, responde `401` de inmediato. El logout incrementa `tokenVersion` y por eso cierra todas las sesiones del usuario. Los access tokens emitidos antes de este cambio, sin `tokenVersion`, quedan inválidos y requieren iniciar sesión de nuevo.
+
+**Cookie y CORS:** el backend habilita `credentials: true` y el frontend debe usar `fetch(..., { credentials: 'include' })`. En producción configura `COOKIE_SECURE=true` y `COOKIE_SAME_SITE` según el despliegue. Si el front y la API son cross-site reales, usa `SameSite=None` con HTTPS y añade validación de `Origin` o CSRF.
 
 El bootstrap **no se hace desde el navegador**. Configura temporalmente `ADMIN_BOOTSTRAP_SECRET` en el servidor y envía la solicitud desde un entorno confiable; no guardes el secreto en el front, en scripts versionados ni en el historial del shell. Por ejemplo, desde PowerShell, usa `Read-Host -AsSecureString` para pedir el secreto y la contraseña inicial, forma un objeto JSON en memoria y llama `Invoke-RestMethod` a `http://localhost:3000/auth/bootstrap-admin` con `x-admin-bootstrap-secret`. El cuerpo requiere `escuelaId`, `nombre`, `email` y `password`. Al terminar, quita `ADMIN_BOOTSTRAP_SECRET` del despliegue y reinicia la API. El administrador recién creado inicia sesión en **Usuarios > Creación de usuarios**.
 
 Las contraseñas nuevas deben tener entre 12 y 128 caracteres; la API las guarda con scrypt y nunca las devuelve. El correo se normaliza a minúsculas y un índice único insensible a mayúsculas impide duplicados globales, incluso en solicitudes concurrentes. La vinculación del usuario con el docente/tutor ocurre en la misma transacción; si el perfil ya tiene acceso, el alta se rechaza sin duplicarlo. Las fotos de administradores se validan por tipo/contenido y se guardan en el volumen persistente de uploads.
 
-En producción, configura `CORS_ORIGINS` con el origen HTTPS exacto del front, `NODE_ENV=production`, HTTPS en el proxy/ingress y limitación de solicitudes para login/bootstrap en el ingress. El bootstrap es una operación excepcional: no mantengas su secreto configurado después de aprovisionar al administrador.
+En producción, configura `CORS_ORIGINS` con el origen HTTPS exacto del front, `NODE_ENV=production`, HTTPS en el proxy/ingress y limitación de solicitudes para login/refresh/bootstrap en el ingress. El bootstrap es una operación excepcional: no mantengas su secreto configurado después de aprovisionar al administrador.
 
-**Alcance de permisos:** los endpoints `/usuarios` sí exigen JWT y rol `ADMINISTRADOR`, y la escuela se obtiene del token, nunca de un ID enviado por el navegador. Los demás módulos heredados de la API aún no tienen guards de autenticación; esta implementación no debe interpretarse como una autorización global de toda la plataforma. Antes de abrir esos módulos con datos reales, habrá que proteger sus endpoints con las políticas de cada rol.
+**Alcance de permisos:** `/usuarios` y `/auth/register` exigen JWT y rol `ADMINISTRADOR`, y la escuela se obtiene del token, nunca de un ID enviado por el navegador. Los demás módulos heredados de la API aún no tienen guards de autenticación; esta implementación no debe interpretarse como una autorización global de toda la plataforma. Antes de abrir esos módulos con datos reales, habrá que proteger sus endpoints con las políticas de cada rol.
 
 ## Migraciones
 
@@ -93,6 +109,8 @@ La migración `20261105_hu24_docentes` agrega los datos de contacto y foto de Do
 
 En una instalación nueva, `initial_schema.sql` ya crea esos campos e índices. En ese caso, también se debe marcar el esquema inicial y la migración HU-1.4 como aplicados antes de `migrate deploy`, para que Prisma no intente volver a crear las tablas.
 
+La migración `auth_refresh_token_version` agrega `usuario.tokenversion` (`INTEGER NOT NULL DEFAULT 0`). Los usuarios existentes quedan en `0`; al desplegar, los access tokens emitidos sin ese campo dejan de ser válidos y los usuarios deben iniciar sesión de nuevo.
+
 Los módulos heredados del frontend aún envían `ESCUELA_ID` como configuración de desarrollo. Crea una escuela de prueba en Adminer antes de registrar docentes:
 
 ```sql
@@ -103,7 +121,7 @@ WHERE NOT EXISTS (
 );
 ```
 
-Configura `ESCUELA_ID` con el ID resultante (normalmente `1` en una base vacía). Para `/usuarios`, la escuela se toma del token autenticado y no se acepta del navegador.
+Configura `ESCUELA_ID` con el ID resultante (normalmente `1` en una base vacía). Para `/usuarios` y `/auth/register`, la escuela se toma del token autenticado y no se acepta del navegador.
 
 Las fotos JPG, PNG y WebP de hasta 2 MB se guardan en el volumen Docker `kgm-api-uploads` y se sirven desde `/uploads`. La base guarda la ruta relativa del archivo.
 
@@ -167,8 +185,8 @@ src/
   main.ts                # bootstrap, CORS y ValidationPipe
   health/                # GET /health (incluye ping a la base)
   prisma/                # PrismaService y PrismaModule (global)
-  auth/                  # inicio de sesión, JWT, contraseñas y bootstrap de administrador
-  usuarios/              # opciones de perfiles y alta protegida por rol
+  auth/                  # login, refresh, logout, JWT, cookies, contraseñas y bootstrap
+  usuarios/              # opciones de perfiles, alta por rol y POST /auth/register
   docentes/              # registro, consulta y actualización de docentes
     dto/
   generated/prisma/      # cliente generado (ignorado por git)
@@ -182,12 +200,13 @@ prisma/
 - Las migraciones activan RLS en las tablas, pero no hay políticas definidas. La API se conecta como dueño de las tablas (`kgm`), por lo que RLS no aplica; si se requiere aislamiento por escuela hay que añadir políticas y un rol sin privilegios de dueño.
 - Las migraciones incluyen los `check` de `Calificacion.valor` y `Usuario.rol`, pero Prisma no los valida en el cliente: valida en los DTO con `class-validator`.
 
-## Resumen de cambios: HU 4.2
+## Resumen de cambios: autenticación y usuarios
 
-- Se agregó autenticación con JWT y contraseñas almacenadas con scrypt.
-- El alta de usuarios y la consulta de perfiles requieren un administrador autenticado; el correo duplicado se rechaza y el perfil docente/tutor queda vinculado a su cuenta.
-- El frontend permite iniciar sesión, seleccionar el rol y perfil, registrar usuarios y mostrar confirmaciones o errores.
-- La migración `20261117142000_hu42_usuarios` agrega la foto de administrador y la restricción de correo única sin distinguir mayúsculas. Se aplica automáticamente al iniciar la API.
+- Se agregó autenticación con JWT, contraseñas con scrypt y sesiones revocables mediante `tokenVersion`.
+- La API emite un access token de corta duración y un refresh token en cookie HttpOnly; `POST /auth/refresh` renueva el access y `POST /auth/logout` revoca todas las sesiones.
+- El alta de usuarios y la consulta de perfiles requieren un administrador autenticado; `/auth/register` vincula docentes/tutores de la misma escuela y `/usuarios` sigue creando administradores con foto.
+- El frontend permite iniciar sesión, restaurar la sesión al recargar, renovar el access ante `401`, cerrar sesión de verdad y registrar usuarios.
+- La migración `20261117142000_hu42_usuarios` agrega la foto de administrador y la restricción de correo única sin distinguir mayúsculas. La migración `auth_refresh_token_version` agrega `usuario.tokenversion`. Ambas se aplican automáticamente al iniciar la API.
 
 ### Cuenta local de prueba
 
@@ -200,7 +219,7 @@ Esta misma cuenta es la que crea o actualiza la seed en `DEV-001`, así que QA p
 
 ### Ejecutar el proyecto local
 
-Desde la carpeta `kgm-api`, crea o conserva un `.env` local ignorado por Git con `JWT_SECRET` de al menos 32 bytes. Después levanta todo el stack:
+Desde la carpeta `kgm-api`, crea o conserva un `.env` local ignorado por Git con `JWT_SECRET` y `JWT_REFRESH_SECRET` distintos, de al menos 32 bytes cada uno. Puedes partir de `.env.example`. Después levanta todo el stack:
 
 ```powershell
 docker compose up -d --build

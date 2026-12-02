@@ -6,13 +6,13 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
-import type { RolUsuario, UsuarioAutenticado } from './auth.types';
-
-function esRolUsuario(valor: unknown): valor is RolUsuario {
-  return (
-    valor === 'ADMINISTRADOR' || valor === 'DOCENTE' || valor === 'TUTOR'
-  );
-}
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  esRolUsuario,
+  esTokenVersion,
+  type PayloadAccessToken,
+  type UsuarioAutenticado,
+} from './auth.types';
 
 type SolicitudAutenticada = Request & {
   user?: UsuarioAutenticado;
@@ -20,7 +20,10 @@ type SolicitudAutenticada = Request & {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<SolicitudAutenticada>();
@@ -31,26 +34,37 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Debes iniciar sesión para continuar.');
     }
 
+    let payload: PayloadAccessToken;
     try {
-      const payload = await this.jwtService.verifyAsync<
-        UsuarioAutenticado & { exp: number }
-      >(token);
-      if (
-        !Number.isInteger(payload.sub) ||
-        !Number.isInteger(payload.escuelaId) ||
-        !esRolUsuario(payload.rol)
-      ) {
-        throw new UnauthorizedException('La sesión no es válida.');
-      }
-
-      request.user = {
-        sub: payload.sub,
-        escuelaId: payload.escuelaId,
-        rol: payload.rol,
-      };
-      return true;
+      payload = await this.jwtService.verifyAsync<PayloadAccessToken>(token, {
+        algorithms: ['HS256'],
+      });
     } catch {
       throw new UnauthorizedException('La sesión no es válida o expiró.');
     }
+
+    if (
+      !Number.isInteger(payload.sub) ||
+      !Number.isInteger(payload.escuelaId) ||
+      !esRolUsuario(payload.rol) ||
+      !esTokenVersion(payload.tokenVersion)
+    ) {
+      throw new UnauthorizedException('La sesión no es válida.');
+    }
+
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id: payload.sub },
+      select: { tokenVersion: true },
+    });
+    if (!usuario || usuario.tokenVersion !== payload.tokenVersion) {
+      throw new UnauthorizedException('La sesión fue revocada.');
+    }
+
+    request.user = {
+      sub: payload.sub,
+      escuelaId: payload.escuelaId,
+      rol: payload.rol,
+    };
+    return true;
   }
 }
