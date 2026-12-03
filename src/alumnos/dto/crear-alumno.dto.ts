@@ -15,10 +15,10 @@ export class CrearAlumnoDto {
   @Min(1)
   escuelaId: number;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(50)
-  matricula: string;
+  matricula?: string;
 
   @IsString()
   @Length(18, 18)
