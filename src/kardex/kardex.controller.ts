@@ -19,7 +19,7 @@ import { ConsultarKardexQueryDto } from './dto/consultar-kardex-query.dto';
 
 @Controller('alumnos')
 @UseGuards(JwtAuthGuard, RolesGuard, EscuelaScopeGuard)
-@Roles('TUTOR', 'ADMINISTRADOR')
+@Roles('TUTOR', 'ADMINISTRADOR', 'DOCENTE')
 export class KardexController {
   constructor(private readonly kardexService: KardexService) {}
 

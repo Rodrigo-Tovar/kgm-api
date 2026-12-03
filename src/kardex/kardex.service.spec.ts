@@ -16,11 +16,25 @@ describe('KardexService', () => {
   };
   const prisma = {
     alumno: { findFirst: jest.fn() },
+    docente: { findFirst: jest.fn() },
+    asignacionAcademica: { findFirst: jest.fn() },
   };
   const service = new KardexService(prisma as unknown as PrismaService);
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.docente.findFirst.mockResolvedValue(null);
+    prisma.asignacionAcademica.findFirst.mockResolvedValue(null);
+  });
+
+  it('permite a un administrador consultar un alumno de su escuela', async () => {
+    prisma.alumno.findFirst.mockResolvedValue({
+      id: 12, matricula: 'MAT-12', nombre: 'Ana', apellidoPaterno: 'García', apellidoMaterno: null,
+      alumnotutor: [], alumnogrupo: [], calificacion: [],
+    });
+    await expect(service.obtenerKardex(administrador, 12)).resolves.toMatchObject({
+      alumno: { id: 12 }, resumen: { totalCiclos: 0 },
+    });
   });
 
   it('devuelve el kardex del alumno vinculado al tutor', async () => {
