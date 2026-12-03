@@ -75,6 +75,7 @@ model AlumnoGrupo {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model AlumnoTutor {
+  parentesco String? @db.VarChar(50)
   id          Int       @id @default(autoincrement())
   escuelaId   Int       @map("escuelaid")
   alumnoId    Int       @map("alumnoid")
