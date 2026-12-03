@@ -17,6 +17,7 @@ Crea un archivo `.env` local y mantenlo fuera de Git. Puedes partir de `.env.exa
 | `POSTGRES_PORT` | Puerto del host para PostgreSQL | `5432` |
 | `API_PORT` | Puerto del host para la API | `3000` |
 | `APP_PORT` | Puerto del host para el frontend `kgm-app` | `5173` |
+| `TUTORES_APP_PORT` | Puerto del host para el frontend `kgm-app-tutores` | `5174` |
 | `ADMINER_PORT` | Puerto del host para Adminer | `8081` |
 | `ESCUELA_ID` | Escuela usada por los módulos heredados que aún no tienen autenticación | `1` |
 | `PORT` | Puerto interno de NestJS (solo ejecución local) | `3000` |
@@ -25,12 +26,12 @@ Crea un archivo `.env` local y mantenlo fuera de Git. Puedes partir de `.env.exa
 | `JWT_REFRESH_SECRET` | Secreto aleatorio de al menos 32 bytes, distinto de `JWT_SECRET`, para firmar los refresh tokens | Obligatorio |
 | `ACCESS_TOKEN_TTL` | Duración del access token en segundos | `900` |
 | `REFRESH_TOKEN_TTL` | Duración del refresh token y de su cookie en segundos | `604800` |
-| `REFRESH_COOKIE_NAME` | Nombre de la cookie HttpOnly del refresh token | `kgm_refresh` |
+| `REFRESH_COOKIE_NAME` | Nombre base de las cookies HttpOnly de refresh; los portales oficiales agregan `_admin` o `_tutores` | `kgm_refresh` |
 | `COOKIE_SECURE` | Marca la cookie como `Secure` | `true` cuando `NODE_ENV=production` |
 | `COOKIE_SAME_SITE` | Política SameSite de la cookie (`lax`, `strict` o `none`) | `lax` |
 | `COOKIE_DOMAIN` | Dominio opcional de la cookie | Vacío |
 | `ADMIN_BOOTSTRAP_SECRET` | Secreto temporal de al menos 32 bytes para aprovisionar el primer administrador de una escuela | Obligatorio solo durante el bootstrap |
-| `CORS_ORIGINS` | Orígenes web permitidos, separados por coma | En desarrollo: `http://localhost:5173`; en producción: configurar explícitamente |
+| `CORS_ORIGINS` | Orígenes web permitidos, separados por coma | En desarrollo: `http://localhost:5173,http://localhost:5174`; en producción: configurar explícitamente |
 | `NODE_ENV` | Entorno de ejecución | En producción debe ser `production` |
 
 > Si el puerto `5432` ya está ocupado por un PostgreSQL local, define `POSTGRES_PORT=5433` y ajusta `DATABASE_URL` al mismo puerto.
@@ -57,6 +58,7 @@ docker compose up -d --build
 | Healthcheck | http://localhost:3000/health |
 | Adminer | http://localhost:8081 |
 | Frontend (`kgm-app`) | http://localhost:5173 |
+| Portal de tutores (`kgm-app-tutores`) | http://localhost:5174 |
 
 En Adminer usa: sistema `PostgreSQL`, servidor `db`, usuario `kgm`, contraseña `kgm`, base `kgm`.
 
@@ -76,16 +78,17 @@ La API ofrece estos endpoints:
 - `POST /auth/login`: acepta `email` y `password`; devuelve un access token de 15 minutos y establece el refresh token en una cookie HttpOnly.
 - `POST /auth/refresh`: usa la cookie del refresh token y devuelve un access token nuevo. No rota el refresh ni lo expone en el cuerpo.
 - `POST /auth/logout`: borra la cookie e incrementa `tokenVersion`, revocando todas las sesiones del usuario. Responde `204`.
+- Los portales web envían `X-KGM-Portal: admin` o `X-KGM-Portal: tutores` en las tres rutas de sesión para mantener cookies de refresh independientes.
 - `POST /auth/register`: requiere sesión de administrador; recibe JSON con `rol` (`DOCENTE` o `TUTOR`), `perfilId` y `password`. La escuela se toma del token y el correo del perfil.
 - `GET /usuarios/opciones?rol=DOCENTE|TUTOR`: requiere `Authorization: Bearer <token>` de un administrador. Devuelve únicamente perfiles de la misma escuela, activos (para docentes), con correo y todavía sin usuario vinculado.
 - `POST /usuarios`: requiere sesión de administrador. Para `ADMINISTRADOR`, recibe multipart con `rol`, `nombre`, `email`, `telefono`, `password` y una foto opcional. Para `DOCENTE` y `TUTOR` se mantiene por compatibilidad, aunque el frontend usa `/auth/register`.
 - `POST /auth/bootstrap-admin`: ruta operativa, protegida por `x-admin-bootstrap-secret`, para crear el primer administrador de una escuela. Solo funciona cuando esa escuela todavía no tiene un usuario con rol de administrador.
 
-**Access y refresh:** el access token viaja en `Authorization: Bearer` y dura `ACCESS_TOKEN_TTL` (15 minutos por defecto). El refresh dura `REFRESH_TOKEN_TTL` (7 días por defecto) y se guarda en la cookie `kgm_refresh` con `HttpOnly`, `Path=/auth` y `SameSite=Lax`. El refresh nunca se devuelve en el body y no se rota: es válido hasta expirar o hasta un logout/revocación.
+**Access y refresh:** el access token viaja en `Authorization: Bearer` y dura `ACCESS_TOKEN_TTL` (15 minutos por defecto). El refresh dura `REFRESH_TOKEN_TTL` (7 días por defecto) y se guarda en una cookie HttpOnly con `Path=/auth` y `SameSite=Lax`. Con `X-KGM-Portal: admin` se usa `kgm_refresh_admin`; con `X-KGM-Portal: tutores`, `kgm_refresh_tutores` (ambos nombres usan `REFRESH_COOKIE_NAME` como prefijo). Las cookies independientes permiten mantener sesiones simultáneas en ambos portales incluso cuando se sirven desde `localhost` o comparten el host de la API. Sin ese encabezado se conserva el nombre base por compatibilidad. El refresh nunca se devuelve en el body y no se rota: es válido hasta expirar o hasta un logout/revocación.
 
 **Revocación:** `Usuario.tokenVersion` (columna `tokenversion`) se incluye en el access y el refresh. El `JwtAuthGuard` lo compara contra la base de datos en cada request protegido; si no coincide, responde `401` de inmediato. El logout incrementa `tokenVersion` y por eso cierra todas las sesiones del usuario. Los access tokens emitidos antes de este cambio, sin `tokenVersion`, quedan inválidos y requieren iniciar sesión de nuevo.
 
-**Cookie y CORS:** el backend habilita `credentials: true` y el frontend debe usar `fetch(..., { credentials: 'include' })`. En producción configura `COOKIE_SECURE=true` y `COOKIE_SAME_SITE` según el despliegue. Si el front y la API son cross-site reales, usa `SameSite=None` con HTTPS y añade validación de `Origin` o CSRF.
+**Cookie y CORS:** el backend habilita `credentials: true` y permite el encabezado `X-KGM-Portal`; el frontend debe usar `fetch(..., { credentials: 'include' })`. En producción configura `COOKIE_SECURE=true` y `COOKIE_SAME_SITE` según el despliegue. Si el front y la API son cross-site reales, usa `SameSite=None` con HTTPS y añade validación de `Origin` o CSRF.
 
 El bootstrap **no se hace desde el navegador**. Configura temporalmente `ADMIN_BOOTSTRAP_SECRET` en el servidor y envía la solicitud desde un entorno confiable; no guardes el secreto en el front, en scripts versionados ni en el historial del shell. Por ejemplo, desde PowerShell, usa `Read-Host -AsSecureString` para pedir el secreto y la contraseña inicial, forma un objeto JSON en memoria y llama `Invoke-RestMethod` a `http://localhost:3000/auth/bootstrap-admin` con `x-admin-bootstrap-secret`. El cuerpo requiere `escuelaId`, `nombre`, `email` y `password`. Al terminar, quita `ADMIN_BOOTSTRAP_SECRET` del despliegue y reinicia la API. El administrador recién creado inicia sesión en **Usuarios > Creación de usuarios**.
 
@@ -94,6 +97,27 @@ Las contraseñas nuevas deben tener entre 12 y 128 caracteres; la API las guarda
 En producción, configura `CORS_ORIGINS` con el origen HTTPS exacto del front, `NODE_ENV=production`, HTTPS en el proxy/ingress y limitación de solicitudes para login/refresh/bootstrap en el ingress. El bootstrap es una operación excepcional: no mantengas su secreto configurado después de aprovisionar al administrador.
 
 **Alcance de permisos:** `/usuarios` y `/auth/register` exigen JWT y rol `ADMINISTRADOR`, y la escuela se obtiene del token, nunca de un ID enviado por el navegador. Los demás módulos heredados de la API aún no tienen guards de autenticación; esta implementación no debe interpretarse como una autorización global de toda la plataforma. Antes de abrir esos módulos con datos reales, habrá que proteger sus endpoints con las políticas de cada rol.
+
+### Portal de tutores (HU-7.1)
+
+El portal de tutores es un frontend independiente que usa la misma API y la misma base de datos. El stack Docker local agrega `app-tutores` en `http://localhost:5174`; no crea otra API ni otra base de datos. Para levantar todo:
+
+```bash
+docker compose up -d --build
+```
+
+La API expone para cuentas `TUTOR`:
+
+- `GET /tutores/me/alumnos`: lista solo estudiantes relacionados con el perfil tutor autenticado.
+- `GET /tutores/me/alumnos/:alumnoId`: devuelve el detalle solo si ese estudiante está vinculado a ese tutor.
+
+Ambas rutas obtienen `usuarioId` y `escuelaId` del access token; no aceptan esos alcances desde el cliente. Los endpoints administrativos existentes de `/tutores` siguen restringidos a `ADMINISTRADOR`. Para probar el portal, el perfil tutor debe tener usuario vinculado y al menos una relación `AlumnoTutor`.
+
+El portal usa `POST /auth/login`, `/auth/refresh` y `/auth/logout` con `X-KGM-Portal: tutores`. Mantiene el access token en memoria y su cookie de renovación HttpOnly separada de la del portal administrativo con `credentials: include`. Configura `VITE_API_URL=http://localhost:3000` localmente en el portal de tutores. En Vercel define `VITE_API_URL` como variable pública de compilación con la URL HTTPS real del API; no agregues secretos JWT ni credenciales de base de datos a variables `VITE_*`.
+
+En Vercel despliega cada repositorio como proyecto independiente y define los dominios personalizados cuando estén disponibles. Una configuración recomendada usa el mismo dominio registrado, por ejemplo `admin.<dominio>`, `familias.<dominio>` y `api.<dominio>`. Aunque los dos portales tienen orígenes distintos y ambos deben aparecer exactamente en `CORS_ORIGINS`, compartir el mismo sitio HTTPS permite mantener `COOKIE_SAME_SITE=lax` y `COOKIE_SECURE=true`. Deja `COOKIE_DOMAIN` vacío salvo que se confirme una necesidad de compartir la cookie con otros subdominios.
+
+El volumen Docker `kgm-api-uploads` ya conserva localmente las fotos servidas desde `/uploads`. Para producción con más de una instancia de API se recomienda almacenamiento de objetos (por ejemplo Azure Blob Storage o S3 compatible); el proveedor debe elegirse antes de implementar el adaptador y configurar sus credenciales en el entorno privado de la API. No guardes esas credenciales en los frontends.
 
 ### Materias y calificaciones (HU-3.2)
 

@@ -16,7 +16,18 @@ async function bootstrap() {
     process.env.NODE_ENV !== 'production' &&
     originsPermitidos.length === 0
   ) {
-    originsPermitidos.push('http://localhost:5173');
+    originsPermitidos.push(
+      'http://localhost:5173',
+      'http://localhost:5174',
+    );
+  }
+  if (
+    process.env.NODE_ENV === 'production' &&
+    originsPermitidos.length === 0
+  ) {
+    throw new Error(
+      'CORS_ORIGINS debe incluir los dominios productivos de los frontends.',
+    );
   }
   app.enableCors({
     origin: (origin, callback) => {
@@ -27,7 +38,7 @@ async function bootstrap() {
       callback(null, false);
     },
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-KGM-Portal'],
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   });
   app.use(cookieParser());

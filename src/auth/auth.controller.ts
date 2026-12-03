@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Headers,
@@ -39,9 +40,11 @@ export class AuthController {
   async iniciarSesion(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-kgm-portal') portal?: string,
   ) {
+    const cookieNombre = this.obtenerNombreCookieRefresh(portal);
     const sesion = await this.authService.iniciarSesion(dto);
-    this.establecerCookieRefresh(res, sesion.refreshToken);
+    this.establecerCookieRefresh(res, cookieNombre, sesion.refreshToken);
     return {
       accessToken: sesion.accessToken,
       tokenType: sesion.tokenType,
@@ -55,11 +58,15 @@ export class AuthController {
   async refrescarSesion(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-kgm-portal') portal?: string,
   ) {
+    const cookieNombre = this.obtenerNombreCookieRefresh(portal);
     try {
-      return await this.authService.refrescarSesion(this.leerRefresh(req));
+      return await this.authService.refrescarSesion(
+        this.leerRefresh(req, cookieNombre),
+      );
     } catch (error) {
-      this.limpiarCookieRefresh(res);
+      this.limpiarCookieRefresh(res, cookieNombre);
       throw error;
     }
   }
@@ -69,11 +76,15 @@ export class AuthController {
   async cerrarSesion(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-kgm-portal') portal?: string,
   ): Promise<void> {
+    const cookieNombre = this.obtenerNombreCookieRefresh(portal);
     try {
-      await this.authService.cerrarSesion(this.leerRefresh(req));
+      await this.authService.cerrarSesion(
+        this.leerRefresh(req, cookieNombre),
+      );
     } finally {
-      this.limpiarCookieRefresh(res);
+      this.limpiarCookieRefresh(res, cookieNombre);
     }
   }
 
@@ -85,20 +96,40 @@ export class AuthController {
     return this.authService.crearAdministradorInicial(dto, secret);
   }
 
-  private leerRefresh(req: Request): string | undefined {
-    const valor = req.cookies?.[this.auth.cookieNombre];
+  private obtenerNombreCookieRefresh(portal?: string): string {
+    if (portal === undefined) return this.auth.cookieNombre;
+    if (portal === 'admin' || portal === 'tutores') {
+      return `${this.auth.cookieNombre}_${portal}`;
+    }
+    throw new BadRequestException(
+      'x-kgm-portal debe ser "admin" o "tutores".',
+    );
+  }
+
+  private leerRefresh(
+    req: Request,
+    cookieNombre: string,
+  ): string | undefined {
+    const valor = req.cookies?.[cookieNombre];
     return typeof valor === 'string' && valor.length > 0 ? valor : undefined;
   }
 
-  private establecerCookieRefresh(res: Response, token: string): void {
-    res.cookie(this.auth.cookieNombre, token, {
+  private establecerCookieRefresh(
+    res: Response,
+    cookieNombre: string,
+    token: string,
+  ): void {
+    res.cookie(cookieNombre, token, {
       ...this.opcionesCookieBase(),
       maxAge: this.auth.refreshTtlSegundos * 1000,
     });
   }
 
-  private limpiarCookieRefresh(res: Response): void {
-    res.clearCookie(this.auth.cookieNombre, this.opcionesCookieBase());
+  private limpiarCookieRefresh(
+    res: Response,
+    cookieNombre: string,
+  ): void {
+    res.clearCookie(cookieNombre, this.opcionesCookieBase());
   }
 
   private opcionesCookieBase(): OpcionesCookie {

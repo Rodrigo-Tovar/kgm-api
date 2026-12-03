@@ -113,6 +113,38 @@ describe('AuthController', () => {
     });
   });
 
+  it('uses separate refresh cookies for admin and tutors portals', async () => {
+    service.iniciarSesion.mockResolvedValue({
+      accessToken: 'token-firmado',
+      refreshToken: 'refresh-firmado',
+      tokenType: 'Bearer',
+      expiresIn: 900,
+      usuario,
+    });
+
+    const adminResponse = await request(app.getHttpServer())
+      .post('/auth/login')
+      .set('x-kgm-portal', 'admin')
+      .send({ email: 'persona@kgm.test', password: 'SchoolAccess-2026!' })
+      .expect(201);
+    const tutorsResponse = await request(app.getHttpServer())
+      .post('/auth/login')
+      .set('x-kgm-portal', 'tutores')
+      .send({ email: 'persona@kgm.test', password: 'SchoolAccess-2026!' })
+      .expect(201);
+
+    const adminCookie = (
+      adminResponse.headers['set-cookie'] as unknown as string[]
+    ).join('; ');
+    const tutorsCookie = (
+      tutorsResponse.headers['set-cookie'] as unknown as string[]
+    ).join('; ');
+    expect(adminCookie).toContain('kgm_refresh_admin=refresh-firmado');
+    expect(tutorsCookie).toContain('kgm_refresh_tutores=refresh-firmado');
+    expect(adminCookie).not.toContain('kgm_refresh_tutores=');
+    expect(tutorsCookie).not.toContain('kgm_refresh_admin=');
+  });
+
   it('returns a new access token from the refresh cookie', async () => {
     service.refrescarSesion.mockResolvedValue({
       accessToken: 'access-renovado',
@@ -134,6 +166,26 @@ describe('AuthController', () => {
       usuario,
     });
     expect(respuesta.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('refreshes only the cookie selected by the portal header', async () => {
+    service.refrescarSesion.mockResolvedValue({
+      accessToken: 'access-renovado',
+      tokenType: 'Bearer',
+      expiresIn: 900,
+      usuario,
+    });
+
+    await request(app.getHttpServer())
+      .post('/auth/refresh')
+      .set('x-kgm-portal', 'tutores')
+      .set(
+        'Cookie',
+        'kgm_refresh_admin=refresh-admin; kgm_refresh_tutores=refresh-tutor',
+      )
+      .expect(200);
+
+    expect(service.refrescarSesion).toHaveBeenCalledWith('refresh-tutor');
   });
 
   it('clears the refresh cookie when the refresh token is invalid', async () => {
@@ -162,6 +214,24 @@ describe('AuthController', () => {
     expect(service.cerrarSesion).toHaveBeenCalledWith('refresh-firmado');
     const cookies = respuesta.headers['set-cookie'] as unknown as string[];
     expect(cookies.join('; ')).toContain('kgm_refresh=;');
+  });
+
+  it('clears only the selected portal cookie on logout', async () => {
+    service.cerrarSesion.mockResolvedValue(undefined);
+
+    const respuesta = await request(app.getHttpServer())
+      .post('/auth/logout')
+      .set('x-kgm-portal', 'tutores')
+      .set(
+        'Cookie',
+        'kgm_refresh_admin=refresh-admin; kgm_refresh_tutores=refresh-tutor',
+      )
+      .expect(204);
+
+    expect(service.cerrarSesion).toHaveBeenCalledWith('refresh-tutor');
+    const cookies = respuesta.headers['set-cookie'] as unknown as string[];
+    expect(cookies.join('; ')).toContain('kgm_refresh_tutores=;');
+    expect(cookies.join('; ')).not.toContain('kgm_refresh_admin=;');
   });
 
   it('passes the bootstrap secret header to the service and propagates its error', async () => {

@@ -12,6 +12,8 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { EscuelaScopeGuard } from '../auth/escuela-scope.guard';
+import { UsuarioActual } from '../auth/current-user.decorator';
+import type { UsuarioAutenticado } from '../auth/auth.types';
 import { CrearTutorDto } from './dto/crear-tutor.dto';
 import { TutoresService } from './tutores.service';
 
@@ -20,6 +22,21 @@ import { TutoresService } from './tutores.service';
 @Roles('ADMINISTRADOR')
 export class TutoresController {
   constructor(private readonly tutoresService: TutoresService) {}
+
+  @Get('me/alumnos')
+  @Roles('TUTOR')
+  listarAlumnosVinculados(@UsuarioActual() usuario: UsuarioAutenticado) {
+    return this.tutoresService.listarAlumnosVinculados(usuario);
+  }
+
+  @Get('me/alumnos/:alumnoId')
+  @Roles('TUTOR')
+  obtenerAlumnoVinculado(
+    @UsuarioActual() usuario: UsuarioAutenticado,
+    @Param('alumnoId', ParseIntPipe) alumnoId: number,
+  ) {
+    return this.tutoresService.obtenerAlumnoVinculado(usuario, alumnoId);
+  }
 
   @Get()
   listar(
