@@ -110,8 +110,10 @@ La API expone para cuentas `TUTOR`:
 
 - `GET /tutores/me/alumnos`: lista solo estudiantes relacionados con el perfil tutor autenticado.
 - `GET /tutores/me/alumnos/:alumnoId`: devuelve el detalle solo si ese estudiante está vinculado a ese tutor.
+- `GET /tutores/me/alumnos/:alumnoId/calificaciones/opciones`: devuelve los ciclos inscritos del alumno y los periodos configurados para cada uno.
+- `GET /tutores/me/alumnos/:alumnoId/calificaciones?cicloId=<id>&numeroPeriodo=<1-12>`: devuelve en solo lectura el contexto académico, las materias, la calificación del periodo, los promedios y los estados del alumno.
 
-Ambas rutas obtienen `usuarioId` y `escuelaId` del access token; no aceptan esos alcances desde el cliente. Los endpoints administrativos existentes de `/tutores` siguen restringidos a `ADMINISTRADOR`. Para probar el portal, el perfil tutor debe tener usuario vinculado y al menos una relación `AlumnoTutor`.
+Todas las rutas obtienen `usuarioId` y `escuelaId` del access token; no aceptan esos alcances desde el cliente. Cada consulta de calificaciones vuelve a validar la relación `AlumnoTutor` y la inscripción del alumno en el ciclo solicitado. Los endpoints administrativos existentes de `/tutores`, `/calificaciones` y `/reportes` conservan sus roles actuales. Para probar el portal, el perfil tutor debe tener usuario vinculado y al menos una relación `AlumnoTutor`.
 
 El portal usa `POST /auth/login`, `/auth/refresh` y `/auth/logout` con `X-KGM-Portal: tutores`. Mantiene el access token en memoria y su cookie de renovación HttpOnly separada de la del portal administrativo con `credentials: include`. Configura `VITE_API_URL=http://localhost:3000` localmente en el portal de tutores. En Vercel define `VITE_API_URL` como variable pública de compilación con la URL HTTPS real del API; no agregues secretos JWT ni credenciales de base de datos a variables `VITE_*`.
 
