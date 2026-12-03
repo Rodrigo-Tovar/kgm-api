@@ -54,9 +54,9 @@ export class JwtAuthGuard implements CanActivate {
 
     const usuario = await this.prisma.usuario.findUnique({
       where: { id: payload.sub },
-      select: { tokenVersion: true },
+      select: { tokenVersion: true, activo: true },
     });
-    if (!usuario || usuario.tokenVersion !== payload.tokenVersion) {
+    if (!usuario || !usuario.activo || usuario.tokenVersion !== payload.tokenVersion) {
       throw new UnauthorizedException('La sesión fue revocada.');
     }
 

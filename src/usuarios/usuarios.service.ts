@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -42,15 +43,11 @@ export class UsuariosService {
     actual: UsuarioAutenticado,
     filtros: ListarUsuariosQueryDto,
   ) {
-    // HU-4.5 todavía no agrega estado a Usuario. Mientras tanto todos los
-    // usuarios existentes se consideran activos; el filtro se mantiene listo
-    // para la pantalla y para no mezclar responsabilidades entre historias.
-    if (filtros.estado === 'INACTIVO') return [];
-
     const usuarios = await this.prisma.usuario.findMany({
       where: {
         escuelaId: actual.escuelaId,
         ...(filtros.rol ? { rol: filtros.rol } : {}),
+        ...(filtros.estado ? { activo: filtros.estado === 'ACTIVO' } : {}),
       },
       include: {
         administrador: true,
@@ -67,6 +64,42 @@ export class UsuariosService {
     return resumen.filter((usuario) =>
       `${usuario.nombre} ${usuario.email}`.toLocaleLowerCase().includes(buscar),
     );
+  }
+
+  async actualizarEstado(
+    actual: UsuarioAutenticado,
+    usuarioId: number,
+    activo: boolean,
+  ) {
+    const existente = await this.prisma.usuario.findFirst({
+      where: { id: usuarioId, escuelaId: actual.escuelaId },
+      include: { administrador: true, docente: true, tutor: true },
+    });
+
+    if (!existente) {
+      throw new NotFoundException(
+        'No se encontró el usuario dentro de la escuela autenticada.',
+      );
+    }
+    if (!activo && existente.id === actual.sub) {
+      throw new ForbiddenException('No puedes desactivar tu propia cuenta.');
+    }
+
+    const actualizado = await this.prisma.usuario.update({
+      where: { id: usuarioId },
+      data: {
+        activo,
+        ...(activo !== existente.activo
+          ? { tokenVersion: { increment: 1 } }
+          : {}),
+      },
+      include: { administrador: true, docente: true, tutor: true },
+    });
+
+    return {
+      ...this.resumenUsuario(actualizado),
+      sesionAnteriorRevocada: activo !== existente.activo,
+    };
   }
 
   async actualizarRol(
@@ -108,6 +141,7 @@ export class UsuariosService {
     id: number;
     email: string;
     rol: string;
+    activo: boolean;
     createdAt: Date | null;
     administrador: { nombre: string } | null;
     docente: { nombre: string; apellidoPaterno: string; apellidoMaterno: string | null } | null;
@@ -138,7 +172,7 @@ export class UsuariosService {
       nombre,
       email: usuario.email,
       rol: usuario.rol,
-      estado: 'ACTIVO' as const,
+      estado: usuario.activo ? ('ACTIVO' as const) : ('INACTIVO' as const),
       createdAt: usuario.createdAt,
     };
   }

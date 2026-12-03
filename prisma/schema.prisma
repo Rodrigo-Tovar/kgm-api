@@ -344,6 +344,7 @@ model Usuario {
   password              String                  @db.VarChar(255)
   rol                   String                  @db.VarChar(50)
   tokenVersion          Int                     @default(0) @map("tokenversion")
+	activo                Boolean                 @default(true)
   createdAt             DateTime?               @default(now()) @map("created_at") @db.Timestamptz(6)
   administrador         Administrador?
   docente               Docente?
