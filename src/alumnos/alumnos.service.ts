@@ -59,18 +59,35 @@ export class AlumnosService {
   async crear(dto: CrearAlumnoDto) {
     await this.validarEscuela(dto.escuelaId);
 
+    const curp = dto.curp.trim().toUpperCase();
+
+    const inicial = (valor?: string): string =>
+      valor?.trim()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .match(/[A-Z]/)?.[0] ?? '';
+
+    const nombreInicial = inicial(dto.nombre);
+    const paternoInicial = inicial(dto.apellidoPaterno);
+    const maternoInicial = inicial(dto.apellidoMaterno);
+
+    if (!nombreInicial || !paternoInicial) {
+      throw new BadRequestException(
+        'El nombre y apellido paterno deben contener letras.',
+      );
+    }
+
+    const iniciales =
+      nombreInicial + paternoInicial + maternoInicial;
+
     const existente = await this.prisma.alumno.findFirst({
-      where: {
-        OR: [
-          { matricula: dto.matricula },
-          { curp: dto.curp },
-        ],
-      },
+      where: { curp },
     });
 
     if (existente) {
       throw new ConflictException(
-        'Ya existe un alumno con esa matrícula o CURP.',
+        'Ya existe un alumno con esa CURP.',
       );
     }
 
@@ -104,11 +121,21 @@ export class AlumnosService {
     }
 
     const alumno = await this.prisma.$transaction(async (tx) => {
+      const [secuencia] = await tx.$queryRaw<
+        { consecutivo: bigint }[]
+      >`SELECT nextval('alumno_matricula_seq') AS consecutivo`;
+
+      const consecutivo = secuencia.consecutivo
+        .toString()
+        .padStart(3, '0');
+
+      const matricula = `A-${iniciales}-${consecutivo}`;
+
       const nuevoAlumno = await tx.alumno.create({
         data: {
           escuelaId: dto.escuelaId,
-          matricula: dto.matricula.trim(),
-          curp: dto.curp.trim().toUpperCase(),
+          matricula,
+          curp,
           nombre: dto.nombre.trim(),
           apellidoPaterno: dto.apellidoPaterno.trim(),
           apellidoMaterno: dto.apellidoMaterno?.trim() || null,
@@ -135,6 +162,17 @@ export class AlumnosService {
       }
 
       return nuevoAlumno;
+    }).catch((error: unknown) => {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'Ya existe un alumno con esa matricula o CURP.',
+        );
+      }
+
+      throw error;
     });
 
     return this.obtenerPorId(alumno.id, dto.escuelaId);

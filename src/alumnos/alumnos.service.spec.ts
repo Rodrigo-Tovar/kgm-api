@@ -45,3 +45,124 @@ describe('AlumnosService assignments', () => {
     expect(prisma.alumnoGrupo.create).not.toHaveBeenCalled();
   });
 });
+
+
+describe('AlumnosService automatic registration', () => {
+  let service: AlumnosService;
+  let prisma: any;
+  let tx: any;
+
+  const dto = {
+    escuelaId: 1,
+    nombre: 'Juan',
+    apellidoPaterno: 'Perez',
+    apellidoMaterno: 'Lopez',
+    curp: 'PELJ150101HSRRPN09',
+    fechaNacimiento: '2015-01-01',
+  };
+
+  beforeEach(() => {
+    tx = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        { consecutivo: BigInt(1) },
+      ]),
+      alumno: {
+        create: jest.fn().mockResolvedValue({ id: 17 }),
+      },
+    };
+
+    prisma = {
+      escuela: {
+        findUnique: jest.fn().mockResolvedValue({ id: 1 }),
+      },
+      alumno: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      $transaction: jest.fn(
+        async (callback: any) => callback(tx),
+      ),
+    };
+
+    service = new AlumnosService(prisma as PrismaService);
+
+    jest.spyOn(service, 'obtenerPorId')
+      .mockResolvedValue({ id: 17 } as any);
+  });
+
+  it('generates a registration number automatically', async () => {
+    await service.crear(dto);
+
+    expect(tx.alumno.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          matricula: 'A-JPL-001',
+          curp: dto.curp,
+        }),
+      }),
+    );
+  });
+
+  it('ignores a manually supplied registration number', async () => {
+    tx.$queryRaw.mockResolvedValue([
+      { consecutivo: BigInt(2) },
+    ]);
+
+    await service.crear({
+      ...dto,
+      matricula: 'MANUAL-123',
+    });
+
+    expect(tx.alumno.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          matricula: 'A-JPL-002',
+        }),
+      }),
+    );
+  });
+
+  it('rejects duplicate CURP before creating a student', async () => {
+    prisma.alumno.findFirst.mockResolvedValue({ id: 17 });
+
+    await expect(service.crear(dto))
+      .rejects.toBeInstanceOf(ConflictException);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.alumno.create).not.toHaveBeenCalled();
+  });
+
+  it('normalizes CURP to uppercase', async () => {
+    await service.crear({
+      ...dto,
+      curp: dto.curp.toLowerCase(),
+    });
+
+    expect(prisma.alumno.findFirst).toHaveBeenCalledWith({
+      where: { curp: dto.curp },
+    });
+
+    expect(tx.alumno.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          curp: dto.curp,
+        }),
+      }),
+    );
+  });
+
+  it('supports students without a maternal surname', async () => {
+    await service.crear({
+      ...dto,
+      apellidoMaterno: undefined,
+    });
+
+    expect(tx.alumno.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          matricula: 'A-JP-001',
+          apellidoMaterno: null,
+        }),
+      }),
+    );
+  });
+});
