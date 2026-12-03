@@ -82,6 +82,12 @@ export function cargarConfiguracionAuth(
     'COOKIE_SECURE',
     config.get<string>('NODE_ENV') === 'production',
   );
+  if (
+    config.get<string>('NODE_ENV') === 'production' &&
+    !cookieSegura
+  ) {
+    throw new Error('COOKIE_SECURE debe ser true en producción.');
+  }
   const cookieSameSite = leerSameSite(config);
   if (cookieSameSite === 'none' && !cookieSegura) {
     throw new Error('COOKIE_SAME_SITE=none requiere COOKIE_SECURE=true.');

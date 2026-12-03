@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -14,6 +15,13 @@ export class ActualizarMateriaDto {
   @IsInt()
   @Min(1)
   gradoId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  numeroPeriodos?: number;
 
   @IsOptional()
   @IsString()

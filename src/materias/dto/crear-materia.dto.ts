@@ -3,6 +3,7 @@ import {
   IsInt,
   IsNotEmpty,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -17,6 +18,12 @@ export class CrearMateriaDto {
   @IsInt()
   @Min(1)
   gradoId!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  numeroPeriodos!: number;
 
   @IsString()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
