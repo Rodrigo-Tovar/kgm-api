@@ -15,6 +15,7 @@ import { CiclosEscolaresModule } from './ciclos-escolares/ciclos-escolares.modul
 import { GradosGruposModule } from './grados-grupos/grados-grupos.module';
 import { AuthModule } from './auth/auth.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
+import { CalificacionesModule } from './calificaciones/calificaciones.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     GradosGruposModule,
     AuthModule,
     UsuariosModule,
+    CalificacionesModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

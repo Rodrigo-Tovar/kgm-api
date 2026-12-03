@@ -95,6 +95,20 @@ En producción, configura `CORS_ORIGINS` con el origen HTTPS exacto del front, `
 
 **Alcance de permisos:** `/usuarios` y `/auth/register` exigen JWT y rol `ADMINISTRADOR`, y la escuela se obtiene del token, nunca de un ID enviado por el navegador. Los demás módulos heredados de la API aún no tienen guards de autenticación; esta implementación no debe interpretarse como una autorización global de toda la plataforma. Antes de abrir esos módulos con datos reales, habrá que proteger sus endpoints con las políticas de cada rol.
 
+### Materias y calificaciones (HU-3.2)
+
+Al registrar una materia se debe enviar `numeroPeriodos`, un entero entre `1` y `12`. Las asignaciones académicas crean esos periodos por grupo y ciclo, inicialmente cerrados. Si se reduce el número de periodos de una materia, la API rechaza el cambio si hay notas o historial en los periodos que se quitarían.
+
+Los endpoints de calificaciones requieren sesión JWT de `ADMINISTRADOR` o `DOCENTE`:
+
+- `GET /calificaciones/opciones`: asignaciones y periodos visibles para el usuario autenticado.
+- `GET /calificaciones/asignaciones/:asignacionId/periodos/:periodoId`: alumnos inscritos y notas actuales.
+- `PUT /calificaciones/asignaciones/:asignacionId/periodos/:periodoId`: captura/actualización en lote, con validación de 0 a 10 y hasta dos decimales.
+- `PATCH /calificaciones/asignaciones/:asignacionId/periodos/:periodoId/estado`: abre o cierra el periodo.
+- `GET /calificaciones/asignaciones/:asignacionId/periodos/:periodoId/historial`: historial persistente con usuario y fecha.
+
+Docentes solo pueden consultar y cambiar el estado o notas de sus propias asignaciones; administradores pueden hacerlo en cualquier asignación de su escuela. La API vuelve a validar el alcance y que el periodo esté abierto al guardar. Las notas y su historial se registran en una transacción.
+
 ## Migraciones
 
 Las bases existentes se inicializaron con `initial_schema.sql` y no tienen historial de Prisma. Antes de desplegar una nueva migración en esa base, marca como aplicadas las migraciones que ya están representadas por el esquema actual y despliega solo las pendientes:
@@ -127,7 +141,7 @@ Las fotos JPG, PNG y WebP de hasta 2 MB se guardan en el volumen Docker `kgm-api
 
 ## Datos de desarrollo
 
-La seed crea o actualiza datos de demostración para la escuela `DEV-001`: ciclos, grados, grupos, materias, docentes, alumnos, tutores, inscripciones, asignaciones académicas, expedientes, calificaciones de dos bimestres y el usuario administrador de demostración documentado más abajo. No elimina registros; al repetirla se restablece la contraseña de ese administrador para que las credenciales documentadas sigan funcionando.
+La seed crea o actualiza datos de demostración para la escuela `DEV-001`: ciclos, grados, grupos, materias, docentes, alumnos, tutores, inscripciones, asignaciones académicas, expedientes, calificaciones de los periodos configurados y el usuario administrador de demostración documentado más abajo. No elimina registros; al repetirla se restablece la contraseña de ese administrador para que las credenciales documentadas sigan funcionando.
 
 Con el stack levantado y el esquema actualizado, ejecútala manualmente:
 
@@ -188,6 +202,7 @@ src/
   auth/                  # login, refresh, logout, JWT, cookies, contraseñas y bootstrap
   usuarios/              # opciones de perfiles, alta por rol y POST /auth/register
   docentes/              # registro, consulta y actualización de docentes
+  calificaciones/        # consulta, actualización, apertura y auditoría de notas
     dto/
   generated/prisma/      # cliente generado (ignorado por git)
 prisma/

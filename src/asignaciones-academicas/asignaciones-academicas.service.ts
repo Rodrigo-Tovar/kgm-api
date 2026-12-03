@@ -203,6 +203,12 @@ export class AsignacionesAcademicasService {
           materiaId: dto.materiaId,
           docenteId: dto.docenteId,
           activo: dto.activo ?? true,
+          periodoEvaluacion: {
+            create: Array.from({ length: grupo.numeroPeriodos }, (_, indice) => ({
+              escuelaId: dto.escuelaId,
+              numero: indice + 1,
+            })),
+          },
         },
       });
     } catch (error) {
@@ -266,16 +272,52 @@ export class AsignacionesAcademicasService {
     this.validarCoherenciaGrado(grupo.gradoId, grupo.materiaGradoId);
     await this.validarDuplicado(escuelaId, cicloId, grupoId, materiaId, id);
 
-    await this.prisma.asignacionAcademica.update({
-      where: { id },
-      data: {
-        ...(dto.cicloId !== undefined ? { cicloId } : {}),
-        ...(dto.grupoId !== undefined ? { grupoId } : {}),
-        ...(dto.materiaId !== undefined ? { materiaId } : {}),
-        ...(dto.docenteId !== undefined ? { docenteId } : {}),
-        ...(dto.activo !== undefined ? { activo: dto.activo } : {}),
-      },
-    });
+    const cambiaContexto =
+      cicloId !== actual.cicloId ||
+      grupoId !== actual.grupoId ||
+      materiaId !== actual.materiaId;
+
+    const data = {
+      ...(dto.cicloId !== undefined ? { cicloId } : {}),
+      ...(dto.grupoId !== undefined ? { grupoId } : {}),
+      ...(dto.materiaId !== undefined ? { materiaId } : {}),
+      ...(dto.docenteId !== undefined ? { docenteId } : {}),
+      ...(dto.activo !== undefined ? { activo: dto.activo } : {}),
+    };
+    if (cambiaContexto) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.periodoEvaluacion.updateMany({
+          where: { asignacionAcademicaId: id },
+          data: { abierto: false },
+        });
+        const [calificaciones, historial] = await Promise.all([
+          tx.calificacion.count({
+            where: { asignacionAcademicaId: id },
+          }),
+          tx.historialCalificacion.count({
+            where: { asignacionAcademicaId: id },
+          }),
+        ]);
+        if (calificaciones > 0 || historial > 0) {
+          throw new ConflictException(
+            'No se puede cambiar el ciclo, grupo o materia porque la asignación ya tiene calificaciones o historial.',
+          );
+        }
+        await tx.asignacionAcademica.update({ where: { id }, data });
+        await tx.periodoEvaluacion.deleteMany({
+          where: { asignacionAcademicaId: id },
+        });
+        await tx.periodoEvaluacion.createMany({
+          data: Array.from({ length: grupo.numeroPeriodos }, (_, indice) => ({
+            escuelaId,
+            asignacionAcademicaId: id,
+            numero: indice + 1,
+          })),
+        });
+      });
+    } else {
+      await this.prisma.asignacionAcademica.update({ where: { id }, data });
+    }
 
     return this.obtenerPorId(id, escuelaId);
   }
@@ -294,17 +336,24 @@ export class AsignacionesAcademicasService {
       );
     }
 
-    const calificaciones = await this.prisma.calificacion.count({
-      where: { asignacionAcademicaId: id },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.periodoEvaluacion.updateMany({
+        where: { asignacionAcademicaId: id },
+        data: { abierto: false },
+      });
+      const [calificaciones, historial] = await Promise.all([
+        tx.calificacion.count({ where: { asignacionAcademicaId: id } }),
+        tx.historialCalificacion.count({
+          where: { asignacionAcademicaId: id },
+        }),
+      ]);
+      if (calificaciones > 0 || historial > 0) {
+        throw new ConflictException(
+          'No se puede eliminar la asignación académica porque tiene calificaciones o historial asociados.',
+        );
+      }
+      await tx.asignacionAcademica.delete({ where: { id } });
     });
-
-    if (calificaciones > 0) {
-      throw new ConflictException(
-        'No se puede eliminar la asignación académica porque tiene calificaciones asociadas.',
-      );
-    }
-
-    await this.prisma.asignacionAcademica.delete({ where: { id } });
 
     return { id, mensaje: 'Asignación académica eliminada correctamente' };
   }
@@ -347,7 +396,7 @@ export class AsignacionesAcademicasService {
       }),
       this.prisma.materia.findFirst({
         where: { id: materiaId, escuelaId },
-        select: { id: true, gradoId: true },
+        select: { id: true, gradoId: true, numeroPeriodos: true },
       }),
       this.prisma.docente.findFirst({
         where: { id: docenteId, escuelaId },
@@ -382,6 +431,7 @@ export class AsignacionesAcademicasService {
     return {
       gradoId: grupo.gradoId,
       materiaGradoId: materia.gradoId,
+      numeroPeriodos: materia.numeroPeriodos,
     };
   }
 

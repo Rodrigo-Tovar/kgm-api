@@ -77,6 +77,7 @@ export class MateriasService {
       data: {
         escuelaId: dto.escuelaId,
         gradoId: dto.gradoId,
+        numeroPeriodos: dto.numeroPeriodos,
         clave,
         nombre,
       },
@@ -95,7 +96,13 @@ export class MateriasService {
 
     const actual = await this.prisma.materia.findFirst({
       where: { id, escuelaId },
-      select: { id: true, gradoId: true, clave: true, nombre: true },
+      select: {
+        id: true,
+        gradoId: true,
+        numeroPeriodos: true,
+        clave: true,
+        nombre: true,
+      },
     });
 
     if (!actual) {
@@ -118,14 +125,31 @@ export class MateriasService {
       await this.validarClaveUnica(escuelaId, clave, id);
     }
 
-    await this.prisma.materia.update({
-      where: { id },
-      data: {
-        ...(dto.nombre !== undefined ? { nombre } : {}),
-        ...(dto.clave !== undefined ? { clave } : {}),
-        ...(dto.gradoId !== undefined ? { gradoId } : {}),
-      },
-    });
+    const data = {
+      ...(dto.nombre !== undefined ? { nombre } : {}),
+      ...(dto.clave !== undefined ? { clave } : {}),
+      ...(dto.gradoId !== undefined ? { gradoId } : {}),
+      ...(dto.numeroPeriodos !== undefined
+        ? { numeroPeriodos: dto.numeroPeriodos }
+        : {}),
+    };
+    const numeroPeriodos = dto.numeroPeriodos;
+    if (
+      numeroPeriodos !== undefined &&
+      numeroPeriodos !== actual.numeroPeriodos
+    ) {
+      await this.prisma.$transaction(async (tx) => {
+        await this.sincronizarPeriodosDeAsignaciones(
+          tx,
+          id,
+          escuelaId,
+          numeroPeriodos,
+        );
+        await tx.materia.update({ where: { id }, data });
+      });
+    } else {
+      await this.prisma.materia.update({ where: { id }, data });
+    }
 
     return this.obtenerPorId(id, escuelaId);
   }
@@ -225,11 +249,87 @@ export class MateriasService {
     }
   }
 
+  private async sincronizarPeriodosDeAsignaciones(
+    tx: Prisma.TransactionClient,
+    materiaId: number,
+    escuelaId: number,
+    cantidad: number,
+  ) {
+    const asignaciones = await tx.asignacionAcademica.findMany({
+      where: { materiaId, escuelaId },
+      select: { id: true },
+    });
+    const asignacionIds = asignaciones.map((asignacion) => asignacion.id);
+
+    if (asignacionIds.length === 0) return;
+
+    await tx.periodoEvaluacion.updateMany({
+      where: {
+        asignacionAcademicaId: { in: asignacionIds },
+        numero: { gt: cantidad },
+      },
+      data: { abierto: false },
+    });
+
+    const periodosFueraDeRango =
+      await tx.periodoEvaluacion.findMany({
+        where: {
+          asignacionAcademicaId: { in: asignacionIds },
+          numero: { gt: cantidad },
+        },
+        select: { asignacionAcademicaId: true, numero: true },
+      });
+
+    if (periodosFueraDeRango.length > 0) {
+      const periodos = periodosFueraDeRango.map(
+        (periodo) => `Periodo ${periodo.numero}`,
+      );
+      const calificacionesExistentes = await tx.calificacion.count({
+        where: {
+          asignacionAcademicaId: { in: asignacionIds },
+          periodo: { in: periodos },
+        },
+      });
+      const historialExistente =
+        await tx.historialCalificacion.count({
+          where: {
+            asignacionAcademicaId: { in: asignacionIds },
+            periodo: { in: periodos },
+          },
+        });
+
+      if (calificacionesExistentes > 0 || historialExistente > 0) {
+        throw new ConflictException(
+          'No se puede reducir la cantidad de periodos porque hay calificaciones o historial en periodos posteriores.',
+        );
+      }
+
+      await tx.periodoEvaluacion.deleteMany({
+        where: {
+          asignacionAcademicaId: { in: asignacionIds },
+          numero: { gt: cantidad },
+        },
+      });
+    }
+
+    for (const asignacionId of asignacionIds) {
+      await tx.periodoEvaluacion.createMany({
+        data: Array.from({ length: cantidad }, (_, indice) => ({
+          escuelaId,
+          asignacionAcademicaId: asignacionId,
+          numero: indice + 1,
+        })),
+        skipDuplicates: true,
+      });
+    }
+  }
+
   private mapearMateria(materia: MateriaConGrado) {
     return {
       id: materia.id,
       escuelaId: materia.escuelaId,
       gradoId: materia.gradoId,
+      numeroPeriodos: materia.numeroPeriodos,
       grado: materia.grado.nombre,
       clave: materia.clave,
       nombre: materia.nombre,
