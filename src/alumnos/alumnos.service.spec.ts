@@ -166,3 +166,113 @@ describe('AlumnosService automatic registration', () => {
     );
   });
 });
+
+
+describe('PKGM-141 tutor relationship', () => {
+  let service: AlumnosService;
+  let prisma: any;
+  let tx: any;
+
+  const dto = {
+    escuelaId: 1,
+    nombre: 'Miguel',
+    apellidoPaterno: 'Garcia',
+    apellidoMaterno: 'Torres',
+    curp: 'GATM150315HSRRRG09',
+    fechaNacimiento: '2015-03-15',
+    tutorId: 4,
+  };
+
+  beforeEach(() => {
+    tx = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        { consecutivo: BigInt(3) },
+      ]),
+      alumno: {
+        create: jest.fn().mockResolvedValue({ id: 19 }),
+      },
+      alumnoTutor: {
+        create: jest.fn().mockResolvedValue({ id: 1 }),
+      },
+    };
+
+    prisma = {
+      escuela: {
+        findUnique: jest.fn().mockResolvedValue({ id: 1 }),
+      },
+      alumno: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      tutor: {
+        findFirst: jest.fn().mockResolvedValue({ id: 4 }),
+      },
+      $transaction: jest.fn(
+        async (callback: any) => callback(tx),
+      ),
+    };
+
+    service = new AlumnosService(prisma as PrismaService);
+
+    jest.spyOn(service, 'obtenerPorId')
+      .mockResolvedValue({ id: 19 } as any);
+  });
+
+  it('stores the relationship with the selected tutor', async () => {
+    await service.crear({
+      ...dto,
+      tutorParentesco: 'Madre',
+    });
+
+    expect(tx.alumnoTutor.create).toHaveBeenCalledWith({
+      data: {
+        escuelaId: 1,
+        alumnoId: 19,
+        tutorId: 4,
+        parentesco: 'Madre',
+        esPrincipal: true,
+      },
+    });
+  });
+
+  it('rejects a tutor without a relationship', async () => {
+    await expect(service.crear(dto))
+      .rejects.toMatchObject({ status: 400 });
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid relationship', async () => {
+    await expect(service.crear({
+      ...dto,
+      tutorParentesco: 'Invalido',
+    })).rejects.toMatchObject({ status: 400 });
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a relationship without a tutor', async () => {
+    await expect(service.crear({
+      ...dto,
+      tutorId: undefined,
+      tutorParentesco: 'Padre',
+    })).rejects.toMatchObject({ status: 400 });
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a tutor outside the school', async () => {
+    prisma.tutor.findFirst.mockResolvedValue(null);
+
+    await expect(service.crear({
+      ...dto,
+      tutorParentesco: 'Madre',
+    })).rejects.toMatchObject({ status: 404 });
+
+    expect(prisma.tutor.findFirst).toHaveBeenCalledWith({
+      where: { id: 4, escuelaId: 1 },
+      select: { id: true },
+    });
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});

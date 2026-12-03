@@ -120,6 +120,34 @@ export class AlumnosService {
       }
     }
 
+    const parentesco = dto.tutorParentesco?.trim();
+
+    const parentescosPermitidos = [
+      'Madre',
+      'Padre',
+      'Abuela',
+      'Abuelo',
+      'Hermano/a',
+      'Tia',
+      'Tio',
+      'Familiar',
+      'Tutor legal',
+      'Otro',
+    ];
+
+    if (dto.tutorId !== undefined &&
+        (!parentesco || !parentescosPermitidos.includes(parentesco))) {
+      throw new BadRequestException(
+        'Selecciona un parentesco valido para el tutor.',
+      );
+    }
+
+    if (dto.tutorId === undefined && parentesco) {
+      throw new BadRequestException(
+        'Selecciona un tutor para indicar su parentesco.',
+      );
+    }
+
     if (dto.tutorId !== undefined) {
       const tutor = await this.prisma.tutor.findFirst({
         where: {
@@ -183,6 +211,7 @@ export class AlumnosService {
             escuelaId: dto.escuelaId,
             alumnoId: nuevoAlumno.id,
             tutorId: dto.tutorId,
+            parentesco,
             esPrincipal: true,
           },
         });
@@ -231,7 +260,15 @@ export class AlumnosService {
     }
 
     const inscripcion = alumno.alumnogrupo[0] ?? null;
-    const tutorPrincipal = alumno.alumnotutor[0]?.tutor ?? null;
+    const relacionTutor = alumno.alumnotutor[0];
+
+    const tutorPrincipal = relacionTutor
+      ? {
+          ...relacionTutor.tutor,
+          parentesco:
+            relacionTutor.parentesco ?? relacionTutor.tutor.parentesco,
+        }
+      : null;
 
     return {
       id: alumno.id,

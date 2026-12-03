@@ -72,6 +72,11 @@ export class CrearAlumnoDto {
   tutorId?: number;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  tutorParentesco?: string;
+
+  @IsOptional()
   @IsInt()
   @Min(1)
   grupoId?: number;
