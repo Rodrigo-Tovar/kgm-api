@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
@@ -30,6 +30,7 @@ describe('AuthService', () => {
     password: 'scrypt$hash$guardado',
     rol: 'ADMINISTRADOR',
     tokenVersion: 0,
+    activo: true,
     createdAt: null,
     administrador: null,
     docente: null,
@@ -74,6 +75,34 @@ describe('AuthService', () => {
       passwords as unknown as PasswordService,
       configuracion,
     );
+  });
+
+  it('rejects a refresh for an inactive user', async () => {
+    jwt.verifyAsync.mockResolvedValue(payloadRefresh);
+    prisma.usuario.findUnique.mockResolvedValue({
+      ...usuarioBase,
+      activo: false,
+    });
+
+    await expect(
+      service.refrescarSesion('refresh-firmado'),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(jwt.signAsync).not.toHaveBeenCalled();
+  });
+
+  it('rejects an inactive account after validating the password', async () => {
+    prisma.usuario.findFirst.mockResolvedValue({ ...usuarioBase, activo: false });
+
+    await expect(
+      service.iniciarSesion({
+        email: usuarioBase.email,
+        password: 'SchoolAccess-2026!',
+      }),
+    ).rejects.toMatchObject({
+      constructor: ForbiddenException,
+      message: 'La cuenta se encuentra suspendida',
+    });
+    expect(jwt.signAsync).not.toHaveBeenCalled();
   });
 
   it('returns access and refresh tokens with the administrator data on valid credentials', async () => {
