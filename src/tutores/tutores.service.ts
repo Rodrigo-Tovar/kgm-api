@@ -7,7 +7,6 @@ import { Prisma } from '../generated/prisma/client';
 import type { UsuarioAutenticado } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { CrearTutorDto } from './dto/crear-tutor.dto';
-import { AsociarTutorAlumnoDto } from './dto/asociar-tutor-alumno.dto';
 
 type GrupoCiclo = {
   grupoId: number;
@@ -83,35 +82,6 @@ export class TutoresService {
         };
       })
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  }
-
-  async asociarAlumno(tutorId: number, dto: AsociarTutorAlumnoDto, escuelaId: number) {
-    const parentesco = dto.parentesco.trim();
-    const esPrincipal = dto.esPrincipal ?? true;
-    return this.prisma.$transaction(async (tx) => {
-      const [tutor, alumno] = await Promise.all([
-        tx.tutor.findFirst({ where: { id: tutorId, escuelaId }, select: { id: true } }),
-        tx.alumno.findFirst({ where: { id: dto.alumnoId, escuelaId }, select: { id: true } }),
-      ]);
-      if (!tutor || !alumno) {
-        throw new NotFoundException('El tutor o alumno no pertenece a la escuela.');
-      }
-      const existente = await tx.alumnoTutor.findFirst({
-        where: { tutorId, alumnoId: alumno.id, escuelaId },
-        select: { id: true },
-      });
-      if (existente) throw new ConflictException('El tutor ya está asociado a este alumno.');
-      if (esPrincipal) {
-        await tx.alumnoTutor.updateMany({
-          where: { alumnoId: alumno.id, escuelaId },
-          data: { esPrincipal: false },
-        });
-      }
-      return tx.alumnoTutor.create({
-        data: { tutorId, alumnoId: alumno.id, escuelaId, parentesco, esPrincipal },
-        include: { tutor: true, alumno: true },
-      });
-    });
   }
 
   async obtenerAlumnoVinculado(

@@ -11,12 +11,10 @@ describe('TutoresService acceso a estudiantes vinculados', () => {
   };
 
   const prisma = {
-    tutor: { findFirst: jest.fn(), create: jest.fn() },
-    alumno: { findFirst: jest.fn() },
+    tutor: { findFirst: jest.fn() },
     alumnoTutor: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
-      updateMany: jest.fn(),
     },
     alumnoGrupo: {
       findMany: jest.fn(),
@@ -24,7 +22,6 @@ describe('TutoresService acceso a estudiantes vinculados', () => {
     },
     asignacionAcademica: { findMany: jest.fn() },
     calificacion: { findMany: jest.fn() },
-    $transaction: jest.fn(),
   };
   const alumno = {
     id: 12,
@@ -44,22 +41,6 @@ describe('TutoresService acceso a estudiantes vinculados', () => {
     prisma.alumnoGrupo.findFirst.mockResolvedValue(null);
     prisma.asignacionAcademica.findMany.mockResolvedValue([]);
     prisma.calificacion.findMany.mockResolvedValue([]);
-    prisma.$transaction.mockImplementation((callback: any) => callback(prisma));
-    prisma.alumno.findFirst.mockResolvedValue({ id: 12 });
-  });
-
-  it('asocia un tutor existente sin crear otro tutor', async () => {
-    prisma.tutor.findFirst.mockResolvedValue({ id: 7 });
-    prisma.alumnoTutor.findFirst.mockResolvedValue(null);
-    prisma.alumnoTutor.updateMany.mockResolvedValue({ count: 0 });
-    prisma.alumnoTutor.create = jest.fn().mockResolvedValue({ id: 30 });
-
-    await service.asociarAlumno(7, { alumnoId: 12, parentesco: 'Madre' }, 3);
-
-    expect(prisma.alumnoTutor.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: { tutorId: 7, alumnoId: 12, escuelaId: 3, parentesco: 'Madre', esPrincipal: true },
-    }));
-    expect(prisma.tutor.create).not.toHaveBeenCalled();
   });
 
   it('lista solo las relaciones del tutor y la escuela autenticados', async () => {

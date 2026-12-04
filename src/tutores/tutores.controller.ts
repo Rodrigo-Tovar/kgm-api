@@ -16,7 +16,6 @@ import { UsuarioActual } from '../auth/current-user.decorator';
 import type { UsuarioAutenticado } from '../auth/auth.types';
 import { ConsultarCalificacionesTutorQueryDto } from './dto/consultar-calificaciones-tutor.dto';
 import { CrearTutorDto } from './dto/crear-tutor.dto';
-import { AsociarTutorAlumnoDto } from './dto/asociar-tutor-alumno.dto';
 import { TutoresService } from './tutores.service';
 
 @Controller('tutores')
@@ -97,14 +96,5 @@ export class TutoresController {
   @Post()
   crear(@Body() dto: CrearTutorDto) {
     return this.tutoresService.crear(dto);
-  }
-
-  @Post(':id/alumnos')
-  asociarAlumno(
-    @Param('id', ParseIntPipe) tutorId: number,
-    @Body() dto: AsociarTutorAlumnoDto,
-    @Query('escuelaId', ParseIntPipe) escuelaId: number,
-  ) {
-    return this.tutoresService.asociarAlumno(tutorId, dto, escuelaId);
   }
 }

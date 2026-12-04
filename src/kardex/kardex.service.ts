@@ -40,7 +40,6 @@ export class KardexService {
           orderBy: { ciclo: { fechaInicio: 'desc' } },
           select: {
             activo: true,
-            grupoId: true,
             grupo: { select: { nombre: true, grado: { select: { nombre: true } } } },
             ciclo: { select: { id: true, nombre: true, fechaInicio: true, fechaFin: true, estado: true } },
           },
@@ -96,7 +95,11 @@ export class KardexService {
       throw new NotFoundException(`Alumno con id ${alumnoId} no encontrado`);
     }
 
-    await this.verificarAccesoAlumno(usuario, alumno);
+    if (usuario.rol === 'TUTOR' && alumno.alumnotutor.length === 0) {
+      throw new ForbiddenException(
+        'No tienes permiso para consultar el kardex de este alumno.',
+      );
+    }
 
     const ciclos = new Map<number, CicloAcumulado>();
 
@@ -228,33 +231,6 @@ export class KardexService {
     const texto = lineas.map((linea) => `(${this.escaparPdf(linea)}) Tj 0 -16 Td`).join('\n');
     const contenido = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length ${texto.length + 36}>>stream\nBT /F1 10 Tf 40 750 Td\n${texto}\nET\nendstream\nendobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF`;
     return { nombre: `historial-${kardex.alumno.matricula}.pdf`, contenido: Buffer.from(contenido, 'latin1') };
-  }
-
-  private async verificarAccesoAlumno(
-    usuario: UsuarioAutenticado,
-    alumno: { alumnotutor: { id: number }[]; alumnogrupo: { grupoId: number }[] },
-  ) {
-    if (usuario.rol === 'ADMINISTRADOR') return;
-    if (usuario.rol === 'TUTOR' && alumno.alumnotutor.length > 0) return;
-    if (usuario.rol !== 'DOCENTE') {
-      throw new ForbiddenException('No tienes permiso para consultar el kardex de este alumno.');
-    }
-    const docente = await this.prisma.docente.findFirst({
-      where: { usuarioId: usuario.sub, escuelaId: usuario.escuelaId },
-      select: { id: true },
-    });
-    const asignacion = docente && alumno.alumnogrupo.length > 0
-      ? await this.prisma.asignacionAcademica.findFirst({
-          where: {
-            docenteId: docente.id,
-            escuelaId: usuario.escuelaId,
-            grupoId: { in: alumno.alumnogrupo.map(({ grupoId }) => grupoId) },
-            activo: true,
-          },
-          select: { id: true },
-        })
-      : null;
-    if (!asignacion) throw new ForbiddenException('No tienes permiso para consultar el kardex de este alumno.');
   }
 
   private promedio(valores: number[]) {
