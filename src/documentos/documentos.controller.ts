@@ -13,7 +13,12 @@ import {
   UploadedFile,
   UseInterceptors,
   UseFilters,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { EscuelaScopeGuard } from '../auth/escuela-scope.guard';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { CrearDocumentoDto } from './dto/crear-documento.dto';
@@ -22,6 +27,8 @@ import { opcionesDocumento, validarFirmaDocumento } from './documentos.storage';
 import { DocumentoMulterFilter } from './documentos.filter';
 
 @Controller('documentos')
+@UseGuards(JwtAuthGuard, RolesGuard, EscuelaScopeGuard)
+@Roles('ADMINISTRADOR')
 export class DocumentosController {
   constructor(private readonly documentosService: DocumentosService) {}
 

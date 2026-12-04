@@ -100,8 +100,14 @@ async function main() {
     }
   }
 
-  const materiasPorGrado = new Map<string, Array<{ id: number }>>();
-  const materiasPorClave = new Map<string, { id: number }>();
+  const materiasPorGrado = new Map<
+    string,
+    Array<{ id: number; numeroPeriodos: number }>
+  >();
+  const materiasPorClave = new Map<
+    string,
+    { id: number; numeroPeriodos: number }
+  >();
   const nombresMaterias = ['Español', 'Matemáticas', 'Ciencias Naturales'];
   const prefijosMaterias: Record<string, string> = {
     Español: 'ESP',
@@ -113,7 +119,7 @@ async function main() {
     if (!grado) throw new Error(`No se encontró el grado ${nombreGrado}.`);
     const numeroGrado = String(indiceGrado + 1).padStart(3, '0');
 
-    const materias: Array<{ id: number }> = [];
+    const materias: Array<{ id: number; numeroPeriodos: number }> = [];
     for (const nombre of nombresMaterias) {
       const clave = `${prefijosMaterias[nombre] ?? 'MAT'}-${numeroGrado}`;
       const existente = await prisma.materia.findFirst({
@@ -134,6 +140,7 @@ async function main() {
               gradoId: grado.id,
               clave,
               nombre,
+              numeroPeriodos: 2,
             },
           });
       materias.push(materia);
@@ -440,6 +447,15 @@ async function main() {
 
   const fechaCreacionCicloAnterior = new Date('2025-08-25T12:00:00.000Z');
   const inscripcionesActuales = new Map<number, string>();
+  await prisma.alumnoGrupo.updateMany({
+    where: {
+      escuelaId: escuelaDesarrollo.id,
+      alumnoId: { in: [...alumnos.values()].map((alumno) => alumno.id) },
+      activo: true,
+    },
+    data: { activo: false },
+  });
+
   for (const [matricula, datosAlumno] of alumnos) {
     const grupo = grupos.get(datosAlumno.grupo);
     if (!grupo) throw new Error(`No se encontró el grupo ${datosAlumno.grupo}.`);
@@ -561,6 +577,14 @@ async function main() {
             activo: true,
           },
         });
+    await prisma.periodoEvaluacion.createMany({
+      data: Array.from({ length: materia.numeroPeriodos }, (_, indice) => ({
+        escuelaId: escuelaDesarrollo.id,
+        asignacionAcademicaId: asignacion.id,
+        numero: indice + 1,
+      })),
+      skipDuplicates: true,
+    });
     asignaciones.set(`${datos.grupo}:${datos.materia}`, asignacion);
   }
 
@@ -574,7 +598,6 @@ async function main() {
     [9.5, 9, 8.5],
     [7, 7.5, 7],
   ];
-  const periodos = ['Bimestre 1', 'Bimestre 2'];
   let indiceAlumno = 0;
   for (const [matricula, alumno] of alumnos) {
     const grupoNombre = inscripcionesActuales.get(alumno.id);
@@ -588,7 +611,11 @@ async function main() {
       const asignacion = asignaciones.get(`${grupoNombre}:${nombreMateria}`);
       if (!asignacion) continue;
 
-      for (const [indicePeriodo, periodo] of periodos.entries()) {
+      for (const indicePeriodo of Array.from(
+        { length: materia.numeroPeriodos },
+        (_, indice) => indice,
+      )) {
+        const periodo = `Periodo ${indicePeriodo + 1}`;
         const valores = notasPorAlumno[indiceAlumno % notasPorAlumno.length];
         const nota = valores[indiceMateria] - (indicePeriodo === 0 ? 0 : 0.25);
         await prisma.calificacion.upsert({

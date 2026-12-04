@@ -9,11 +9,13 @@ import { MateriasService } from './materias.service';
 describe('MateriasService', () => {
   let service: MateriasService;
   let prisma: any;
+  let tx: any;
 
   const materiaBase = {
     id: 5,
     escuelaId: 1,
     gradoId: 2,
+    numeroPeriodos: 3,
     clave: 'ESP-001',
     nombre: 'Español',
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -21,6 +23,18 @@ describe('MateriasService', () => {
   };
 
   beforeEach(() => {
+    tx = {
+      asignacionAcademica: { findMany: jest.fn() },
+      periodoEvaluacion: {
+        findMany: jest.fn(),
+        updateMany: jest.fn(),
+        createMany: jest.fn(),
+        deleteMany: jest.fn(),
+      },
+      calificacion: { count: jest.fn() },
+      historialCalificacion: { count: jest.fn() },
+      materia: { update: jest.fn() },
+    };
     prisma = {
       escuela: { findUnique: jest.fn() },
       grado: { findFirst: jest.fn(), findMany: jest.fn() },
@@ -32,6 +46,7 @@ describe('MateriasService', () => {
         delete: jest.fn(),
       },
       asignacionAcademica: { count: jest.fn() },
+      $transaction: jest.fn((callback) => callback(tx)),
     };
 
     service = new MateriasService(prisma as PrismaService);
@@ -54,6 +69,7 @@ describe('MateriasService', () => {
           id: 5,
           escuelaId: 1,
           gradoId: 2,
+          numeroPeriodos: 3,
           grado: '1ro',
           clave: 'ESP-001',
           nombre: 'Español',
@@ -122,6 +138,7 @@ describe('MateriasService', () => {
       const resultado = await service.crear({
         escuelaId: 1,
         gradoId: 2,
+        numeroPeriodos: 2,
         clave: '  ESP-001  ',
         nombre: '  Español  ',
       });
@@ -130,6 +147,7 @@ describe('MateriasService', () => {
         data: {
           escuelaId: 1,
           gradoId: 2,
+          numeroPeriodos: 2,
           clave: 'ESP-001',
           nombre: 'Español',
         },
@@ -148,6 +166,7 @@ describe('MateriasService', () => {
         service.crear({
           escuelaId: 1,
           gradoId: 2,
+          numeroPeriodos: 2,
           clave: 'ESP-001',
           nombre: 'Español',
         }),
@@ -166,6 +185,7 @@ describe('MateriasService', () => {
         service.crear({
           escuelaId: 1,
           gradoId: 2,
+          numeroPeriodos: 2,
           clave: 'ESP-001',
           nombre: 'Español',
         }),
@@ -181,6 +201,7 @@ describe('MateriasService', () => {
         service.crear({
           escuelaId: 1,
           gradoId: 99,
+          numeroPeriodos: 2,
           clave: 'ESP-001',
           nombre: 'Español',
         }),
@@ -190,6 +211,58 @@ describe('MateriasService', () => {
   });
 
   describe('actualizar', () => {
+    it('agrega periodos cerrados a las asignaciones al aumentar su cantidad', async () => {
+      prisma.escuela.findUnique.mockResolvedValue({ id: 1 });
+      prisma.materia.findFirst
+        .mockResolvedValueOnce({
+          id: 5,
+          gradoId: 2,
+          numeroPeriodos: 2,
+          clave: 'ESP-001',
+          nombre: 'Español',
+        })
+        .mockResolvedValueOnce({ ...materiaBase, numeroPeriodos: 4 });
+      tx.asignacionAcademica.findMany.mockResolvedValue([{ id: 10 }]);
+      tx.periodoEvaluacion.findMany.mockResolvedValue([]);
+
+      await service.actualizar(5, 1, { numeroPeriodos: 4 });
+
+      expect(tx.periodoEvaluacion.createMany).toHaveBeenCalledWith({
+        data: [1, 2, 3, 4].map((numero) => ({
+          escuelaId: 1,
+          asignacionAcademicaId: 10,
+          numero,
+        })),
+        skipDuplicates: true,
+      });
+      expect(tx.materia.update).toHaveBeenCalledWith({
+        where: { id: 5 },
+        data: { numeroPeriodos: 4 },
+      });
+    });
+
+    it('impide reducir periodos con calificaciones ya guardadas', async () => {
+      prisma.escuela.findUnique.mockResolvedValue({ id: 1 });
+      prisma.materia.findFirst.mockResolvedValueOnce({
+        id: 5,
+        gradoId: 2,
+        numeroPeriodos: 3,
+        clave: 'ESP-001',
+        nombre: 'Español',
+      });
+      tx.asignacionAcademica.findMany.mockResolvedValue([{ id: 10 }]);
+      tx.periodoEvaluacion.findMany.mockResolvedValue([
+        { asignacionAcademicaId: 10, numero: 3 },
+      ]);
+      tx.calificacion.count.mockResolvedValue(1);
+      tx.historialCalificacion.count.mockResolvedValue(0);
+
+      await expect(
+        service.actualizar(5, 1, { numeroPeriodos: 2 }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.materia.update).not.toHaveBeenCalled();
+    });
+
     it('actualiza el nombre y devuelve la materia actualizada', async () => {
       prisma.escuela.findUnique.mockResolvedValue({ id: 1 });
       prisma.materia.findFirst

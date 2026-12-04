@@ -7,13 +7,20 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { EscuelaScopeGuard } from '../auth/escuela-scope.guard';
 import { GradosGruposService } from './grados-grupos.service';
 import { CrearGradoDto } from './dto/crear-grado.dto';
 import { CrearGrupoDto } from './dto/crear-grupo.dto';
 import { ActualizarGrupoDto } from './dto/actualizar-grupo.dto';
 
 @Controller('escuelas/:escuelaId/grados-grupos')
+@UseGuards(JwtAuthGuard, RolesGuard, EscuelaScopeGuard)
+@Roles('ADMINISTRADOR')
 export class GradosGruposController {
   constructor(private readonly gradosGruposService: GradosGruposService) { }
 

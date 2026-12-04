@@ -13,6 +13,10 @@ import { AsignacionesAcademicasModule } from './asignaciones-academicas/asignaci
 import { DocumentosModule } from './documentos/documentos.module';
 import { CiclosEscolaresModule } from './ciclos-escolares/ciclos-escolares.module';
 import { GradosGruposModule } from './grados-grupos/grados-grupos.module';
+import { AuthModule } from './auth/auth.module';
+import { UsuariosModule } from './usuarios/usuarios.module';
+import { CalificacionesModule } from './calificaciones/calificaciones.module';
+import { KardexModule } from './kardex/kardex.module';
 
 @Module({
   imports: [
@@ -27,6 +31,10 @@ import { GradosGruposModule } from './grados-grupos/grados-grupos.module';
     ReportesModule,
     CiclosEscolaresModule,
     GradosGruposModule,
+    AuthModule,
+    UsuariosModule,
+    CalificacionesModule,
+    KardexModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

@@ -26,46 +26,48 @@ model Administrador {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Alumno {
-  id                  Int                  @id @default(autoincrement())
-  escuelaId           Int                  @map("escuelaid")
-  matricula           String               @unique @db.VarChar(50)
-  curp                String               @unique @db.VarChar(18)
-  nombre              String               @db.VarChar(100)
-  apellidoPaterno     String               @map("apellidopaterno") @db.VarChar(100)
-  apellidoMaterno     String?              @map("apellidomaterno") @db.VarChar(100)
-  fechaNacimiento     DateTime             @map("fechanacimiento") @db.Date
-  nacionalidad        String?              @db.VarChar(50)
-  genero              String?              @db.VarChar(50)
-  direccion           String?
-  telefono            String?              @db.VarChar(50)
-  correo              String?              @db.VarChar(255)
-  createdAt           DateTime?            @default(now()) @map("created_at") @db.Timestamptz(6)
-  escuela             Escuela              @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  alumnogrupo         AlumnoGrupo[]
-  alumnotutor         AlumnoTutor[]
-  calificacion        Calificacion[]
-	documentoalumno     DocumentoAlumno[]
-  expedienteacademico ExpedienteAcademico?
+  reportesAlumno ReporteAlumno[]
+  id                    Int                     @id @default(autoincrement())
+  escuelaId             Int                     @map("escuelaid")
+  matricula             String                  @unique @db.VarChar(50)
+  curp                  String                  @unique @db.VarChar(18)
+  nombre                String                  @db.VarChar(100)
+  apellidoPaterno       String                  @map("apellidopaterno") @db.VarChar(100)
+  apellidoMaterno       String?                 @map("apellidomaterno") @db.VarChar(100)
+  fechaNacimiento       DateTime                @map("fechanacimiento") @db.Date
+  nacionalidad          String?                 @db.VarChar(50)
+  genero                String?                 @db.VarChar(50)
+  direccion             String?
+  telefono              String?                 @db.VarChar(50)
+  correo                String?                 @db.VarChar(255)
+  createdAt             DateTime?               @default(now()) @map("created_at") @db.Timestamptz(6)
+  escuela               Escuela                 @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  alumnogrupo           AlumnoGrupo[]
+  alumnotutor           AlumnoTutor[]
+  calificacion          Calificacion[]
+  historialCalificacion HistorialCalificacion[]
+  documentoalumno       DocumentoAlumno[]
+  expedienteacademico   ExpedienteAcademico?
 
   @@map("alumno")
 }
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model AlumnoGrupo {
-  id        Int          @id @default(autoincrement())
-  escuelaId Int          @map("escuelaid")
-  alumnoId  Int          @map("alumnoid")
-  grupoId   Int          @map("grupoid")
-  cicloId   Int          @map("cicloid")
+  id            Int          @id @default(autoincrement())
+  escuelaId     Int          @map("escuelaid")
+  alumnoId      Int          @map("alumnoid")
+  grupoId       Int          @map("grupoid")
+  cicloId       Int          @map("cicloid")
   activo        Boolean?     @default(true)
   turno         String?      @db.VarChar(50)
   fechaIngreso  DateTime?    @map("fechaingreso") @db.Date
   observaciones String?
-  createdAt DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
-  alumno    Alumno       @relation(fields: [alumnoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  ciclo     CicloEscolar @relation(fields: [cicloId], references: [id], onUpdate: NoAction)
-  escuela   Escuela      @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  grupo     Grupo        @relation(fields: [grupoId], references: [id], onUpdate: NoAction)
+  createdAt     DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  alumno        Alumno       @relation(fields: [alumnoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  ciclo         CicloEscolar @relation(fields: [cicloId], references: [id], onUpdate: NoAction)
+  escuela       Escuela      @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  grupo         Grupo        @relation(fields: [grupoId], references: [id], onUpdate: NoAction)
 
   @@unique([alumnoId, cicloId])
   @@map("alumnogrupo")
@@ -73,6 +75,7 @@ model AlumnoGrupo {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model AlumnoTutor {
+  parentesco String? @db.VarChar(50)
   id          Int       @id @default(autoincrement())
   escuelaId   Int       @map("escuelaid")
   alumnoId    Int       @map("alumnoid")
@@ -89,20 +92,22 @@ model AlumnoTutor {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model AsignacionAcademica {
-  id           Int            @id @default(autoincrement())
-  escuelaId    Int            @map("escuelaid")
-  cicloId      Int            @map("cicloid")
-  grupoId      Int            @map("grupoid")
-  materiaId    Int            @map("materiaid")
-  docenteId    Int            @map("docenteid")
-  activo       Boolean?       @default(true)
-  createdAt    DateTime?      @default(now()) @map("created_at") @db.Timestamptz(6)
-  ciclo        CicloEscolar   @relation(fields: [cicloId], references: [id], onUpdate: NoAction)
-  docente      Docente        @relation(fields: [docenteId], references: [id], onUpdate: NoAction)
-  escuela      Escuela        @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  grupo        Grupo          @relation(fields: [grupoId], references: [id], onUpdate: NoAction)
-  materia      Materia        @relation(fields: [materiaId], references: [id], onUpdate: NoAction)
-  calificacion Calificacion[]
+  id                    Int                     @id @default(autoincrement())
+  escuelaId             Int                     @map("escuelaid")
+  cicloId               Int                     @map("cicloid")
+  grupoId               Int                     @map("grupoid")
+  materiaId             Int                     @map("materiaid")
+  docenteId             Int                     @map("docenteid")
+  activo                Boolean?                @default(true)
+  createdAt             DateTime?               @default(now()) @map("created_at") @db.Timestamptz(6)
+  ciclo                 CicloEscolar            @relation(fields: [cicloId], references: [id], onUpdate: NoAction)
+  docente               Docente                 @relation(fields: [docenteId], references: [id], onUpdate: NoAction)
+  escuela               Escuela                 @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  grupo                 Grupo                   @relation(fields: [grupoId], references: [id], onUpdate: NoAction)
+  materia               Materia                 @relation(fields: [materiaId], references: [id], onUpdate: NoAction)
+  calificacion          Calificacion[]
+  historialCalificacion HistorialCalificacion[]
+  periodoEvaluacion     PeriodoEvaluacion[]
 
   @@unique([escuelaId, cicloId, grupoId, materiaId], map: "asignacionacademica_escuelaid_cicloid_grupoid_materiaid_key")
   @@index([docenteId])
@@ -118,6 +123,7 @@ model Calificacion {
   alumnoId              Int                 @map("alumnoid")
   periodo               String              @db.VarChar(50)
   valor                 Decimal             @db.Decimal(4, 2)
+  observaciones         String?
   fechaRegistro         DateTime?           @default(now()) @map("fecharegistro") @db.Timestamptz(6)
   alumno                Alumno              @relation(fields: [alumnoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   asignacionAcademica   AsignacionAcademica @relation(fields: [asignacionAcademicaId], references: [id], onUpdate: NoAction)
@@ -129,6 +135,7 @@ model Calificacion {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model CicloEscolar {
+  reportesAlumno ReporteAlumno[]
   id                  Int                   @id @default(autoincrement())
   escuelaId           Int                   @map("escuelaid")
   fechaInicio         DateTime              @map("fechainicio") @db.Date
@@ -145,6 +152,7 @@ model CicloEscolar {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Docente {
+  reportesAlumno ReporteAlumno[]
   id                  Int                   @id @default(autoincrement())
   escuelaId           Int                   @map("escuelaid")
   usuarioId           Int?                  @unique @map("usuarioid")
@@ -170,42 +178,81 @@ model Docente {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Escuela {
-  id                  Int                   @id @default(autoincrement())
-  nombre              String                @db.VarChar(255)
-  clave               String                @db.VarChar(100)
-  createdAt           DateTime?             @default(now()) @map("created_at") @db.Timestamptz(6)
-  administrador       Administrador[]
-  alumno              Alumno[]
-  alumnogrupo         AlumnoGrupo[]
-  alumnotutor         AlumnoTutor[]
-  asignacionacademica AsignacionAcademica[]
-  calificacion        Calificacion[]
-  cicloescolar        CicloEscolar[]
-  docente             Docente[]
-	documentoalumno     DocumentoAlumno[]
-  expedienteacademico ExpedienteAcademico[]
-  grado               Grado[]
-  grupo               Grupo[]
-  materia             Materia[]
-  tutor               Tutor[]
-  usuario             Usuario[]
+  reportesAlumno ReporteAlumno[]
+  id                    Int                     @id @default(autoincrement())
+  nombre                String                  @db.VarChar(255)
+  clave                 String                  @db.VarChar(100)
+  createdAt             DateTime?               @default(now()) @map("created_at") @db.Timestamptz(6)
+  administrador         Administrador[]
+  alumno                Alumno[]
+  alumnogrupo           AlumnoGrupo[]
+  alumnotutor           AlumnoTutor[]
+  asignacionacademica   AsignacionAcademica[]
+  calificacion          Calificacion[]
+  historialCalificacion HistorialCalificacion[]
+  periodoEvaluacion     PeriodoEvaluacion[]
+  cicloescolar          CicloEscolar[]
+  docente               Docente[]
+  documentoalumno       DocumentoAlumno[]
+  expedienteacademico   ExpedienteAcademico[]
+  grado                 Grado[]
+  grupo                 Grupo[]
+  materia               Materia[]
+  tutor                 Tutor[]
+  usuario               Usuario[]
 
   @@map("escuela")
 }
 
+model HistorialCalificacion {
+  id                      Int                 @id @default(autoincrement())
+  escuelaId               Int                 @map("escuelaid")
+  asignacionAcademicaId   Int                 @map("asignacionacademicaid")
+  alumnoId                Int                 @map("alumnoid")
+  periodo                 String              @db.VarChar(50)
+  valorAnterior           Decimal?            @map("valoranterior") @db.Decimal(4, 2)
+  valorNuevo              Decimal?            @map("valornuevo") @db.Decimal(4, 2)
+  observacionesAnteriores String?             @map("observacionesanteriores")
+  observacionesNuevas     String?             @map("observacionesnuevas")
+  actorUsuarioId          Int                 @map("actorusuarioid")
+  createdAt               DateTime?           @default(now()) @map("created_at") @db.Timestamptz(6)
+  alumno                  Alumno              @relation(fields: [alumnoId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  asignacionAcademica     AsignacionAcademica @relation(fields: [asignacionAcademicaId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  escuela                 Escuela             @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  actor                   Usuario             @relation(fields: [actorUsuarioId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([asignacionAcademicaId, alumnoId, periodo, createdAt])
+  @@map("historialcalificacion")
+}
+
+model PeriodoEvaluacion {
+  id                    Int                 @id @default(autoincrement())
+  escuelaId             Int                 @map("escuelaid")
+  asignacionAcademicaId Int                 @map("asignacionacademicaid")
+  numero                Int
+  abierto               Boolean             @default(false)
+  createdAt             DateTime?           @default(now()) @map("created_at") @db.Timestamptz(6)
+  asignacionAcademica   AsignacionAcademica @relation(fields: [asignacionAcademicaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  escuela               Escuela             @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([asignacionAcademicaId, numero])
+  @@index([escuelaId, asignacionAcademicaId])
+  @@map("periodoevaluacion")
+}
+
 /// Documento digital asociado a un alumno. El contenido se almacena en PostgreSQL.
 model DocumentoAlumno {
-  id           Int       @id @default(autoincrement())
-  escuelaId    Int       @map("escuelaid")
-  alumnoId     Int       @map("alumnoid")
-  tipo         String    @db.VarChar(50)
-  nombreArchivo String   @map("nombrearchivo") @db.VarChar(255)
-  contenido    Bytes
-  mimeType     String    @map("mimetype") @db.VarChar(100)
-  tamanoBytes  Int       @map("tamanobytes")
-  createdAt    DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
-  alumno       Alumno   @relation(fields: [alumnoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  escuela      Escuela  @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id            Int       @id @default(autoincrement())
+  escuelaId     Int       @map("escuelaid")
+  alumnoId      Int       @map("alumnoid")
+  tipo          String    @db.VarChar(50)
+  nombreArchivo String    @map("nombrearchivo") @db.VarChar(255)
+  contenido     Bytes
+  mimeType      String    @map("mimetype") @db.VarChar(100)
+  tamanoBytes   Int       @map("tamanobytes")
+  createdAt     DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
+  alumno        Alumno    @relation(fields: [alumnoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  escuela       Escuela   @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("documentoalumno")
 }
@@ -258,6 +305,7 @@ model Materia {
   id                  Int                   @id @default(autoincrement())
   escuelaId           Int                   @map("escuelaid")
   gradoId             Int                   @map("gradoid")
+  numeroPeriodos      Int                   @default(2) @map("numeroperiodos")
   clave               String                @db.VarChar(50)
   nombre              String                @db.VarChar(150)
   createdAt           DateTime?             @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -294,16 +342,42 @@ model Tutor {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Usuario {
-  id            Int            @id @default(autoincrement())
-  escuelaId     Int            @map("escuelaid")
-  email         String         @unique @db.VarChar(255)
-  password      String         @db.VarChar(255)
-  rol           String         @db.VarChar(50)
-  createdAt     DateTime?      @default(now()) @map("created_at") @db.Timestamptz(6)
-  administrador Administrador?
-  docente       Docente?
-  tutor         Tutor?
-  escuela       Escuela        @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id                    Int                     @id @default(autoincrement())
+  escuelaId             Int                     @map("escuelaid")
+  email                 String                  @unique @db.VarChar(255)
+  password              String                  @db.VarChar(255)
+  rol                   String                  @db.VarChar(50)
+  tokenVersion          Int                     @default(0) @map("tokenversion")
+	activo                Boolean                 @default(true)
+  createdAt             DateTime?               @default(now()) @map("created_at") @db.Timestamptz(6)
+  administrador         Administrador?
+  docente               Docente?
+  tutor                 Tutor?
+  historialCalificacion HistorialCalificacion[]
+  escuela               Escuela                 @relation(fields: [escuelaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("usuario")
+}
+
+model ReporteAlumno {
+  id          Int      @id @default(autoincrement())
+  escuelaId   Int      @map("escuelaid")
+  alumnoId    Int      @map("alumnoid")
+  cicloId     Int      @map("cicloid")
+  docenteId   Int?     @map("docenteid")
+  tipo        String   @db.VarChar(50)
+  asunto      String   @db.VarChar(255)
+  descripcion String
+  estado      String   @db.VarChar(50)
+  fecha       DateTime @db.Date
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  escuela Escuela      @relation(fields: [escuelaId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  alumno  Alumno       @relation(fields: [alumnoId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  ciclo   CicloEscolar @relation(fields: [cicloId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  docente Docente?     @relation(fields: [docenteId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([escuelaId, alumnoId, cicloId, fecha])
+  @@map("reportealumno")
 }
