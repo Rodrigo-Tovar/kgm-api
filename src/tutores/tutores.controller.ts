@@ -56,18 +56,6 @@ export class TutoresController {
     );
   }
 
-  @Get('me/alumnos/:alumnoId/reportes')
-  @Roles('TUTOR')
-  obtenerReportesVinculado(
-    @UsuarioActual() usuario: UsuarioAutenticado,
-    @Param('alumnoId', ParseIntPipe) alumnoId: number,
-  ) {
-    return this.tutoresService.obtenerReportesVinculado(
-      usuario,
-      alumnoId,
-    );
-  }
-
   @Get('me/alumnos/:alumnoId')
   @Roles('TUTOR')
   obtenerAlumnoVinculado(
