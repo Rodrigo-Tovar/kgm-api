@@ -1,6 +1,5 @@
 import {
   ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   ServiceUnavailableException,
@@ -40,7 +39,6 @@ type UsuarioConPerfiles = {
   email: string;
   rol: string;
   tokenVersion: number;
-  activo: boolean;
   administrador: { nombre: string; fotoUrl: string | null } | null;
   docente: PerfilNombre | null;
   tutor: PerfilNombre | null;
@@ -76,10 +74,6 @@ export class AuthService {
       throw new UnauthorizedException('Correo o contraseña incorrectos.');
     }
 
-    if (usuario.activo === false) {
-      throw new ForbiddenException('La cuenta se encuentra suspendida');
-    }
-
     const rol = this.obtenerRolValido(usuario.rol);
     const accessToken = await this.firmarAccessToken(usuario, rol);
     const refreshToken = await this.firmarRefreshToken(usuario);
@@ -104,11 +98,7 @@ export class AuthService {
       },
     });
 
-    if (
-      !usuario ||
-      usuario.activo === false ||
-      usuario.tokenVersion !== payload.tokenVersion
-    ) {
+    if (!usuario || usuario.tokenVersion !== payload.tokenVersion) {
       throw new UnauthorizedException(MENSAJE_SESION_INVALIDA);
     }
 

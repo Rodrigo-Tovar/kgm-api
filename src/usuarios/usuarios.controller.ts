@@ -19,7 +19,6 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { CrearUsuarioDto, OpcionesUsuarioDto } from './dto/crear-usuario.dto';
 import { ActualizarRolUsuarioDto } from './dto/actualizar-rol-usuario.dto';
-import { ActualizarEstadoUsuarioDto } from './dto/actualizar-estado-usuario.dto';
 import { ListarUsuariosQueryDto } from './dto/listar-usuarios-query.dto';
 import { opcionesFotoAdministrador } from './usuarios.storage';
 import { UsuariosService } from './usuarios.service';
@@ -50,15 +49,6 @@ export class UsuariosController {
     @Body() dto: ActualizarRolUsuarioDto,
   ) {
     return this.usuariosService.actualizarRol(usuario, id, dto.rol);
-  }
-
-  @Patch(':id/estado')
-  actualizarEstado(
-    @UsuarioActual() usuario: UsuarioAutenticado,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: ActualizarEstadoUsuarioDto,
-  ) {
-    return this.usuariosService.actualizarEstado(usuario, id, dto.activo);
   }
 
   @Get('opciones')

@@ -16,7 +16,6 @@ import { GradosGruposModule } from './grados-grupos/grados-grupos.module';
 import { AuthModule } from './auth/auth.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
 import { CalificacionesModule } from './calificaciones/calificaciones.module';
-import { KardexModule } from './kardex/kardex.module';
 
 @Module({
   imports: [
@@ -34,7 +33,6 @@ import { KardexModule } from './kardex/kardex.module';
     AuthModule,
     UsuariosModule,
     CalificacionesModule,
-    KardexModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

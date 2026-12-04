@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { CrearUsuarioDto } from './dto/crear-usuario.dto';
 import { UsuariosService } from './usuarios.service';
 import type { UsuarioAutenticado } from '../auth/auth.types';
@@ -40,10 +36,6 @@ describe('UsuariosService registro vinculado', () => {
       },
     };
     prisma = {
-      usuario: {
-        findFirst: jest.fn(),
-        update: jest.fn(),
-      },
       $transaction: jest
         .fn()
         .mockImplementation((callback: any) => callback(tx)),
@@ -193,26 +185,5 @@ describe('UsuariosService registro vinculado', () => {
       data: { usuarioId: 9 },
     });
     expect(resultado.rol).toBe('TUTOR');
-  });
-
-  it('rejects self-deactivation', async () => {
-    prisma.usuario.findFirst.mockResolvedValue({
-      id: actual.sub,
-      escuelaId: actual.escuelaId,
-      activo: true,
-    });
-
-    await expect(service.actualizarEstado(actual, actual.sub, false)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
-    expect(prisma.usuario.update).not.toHaveBeenCalled();
-  });
-
-  it('returns not found for a user from another school', async () => {
-    prisma.usuario.findFirst.mockResolvedValue(null);
-
-    await expect(service.actualizarEstado(actual, 99, false)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
   });
 });
