@@ -9,6 +9,7 @@ import { AsignacionesAcademicasService } from './asignaciones-academicas.service
 describe('AsignacionesAcademicasService', () => {
   let service: AsignacionesAcademicasService;
   let prisma: any;
+  let tx: any;
 
   const cicloBase = {
     id: 2,
@@ -70,6 +71,7 @@ describe('AsignacionesAcademicasService', () => {
     prisma.materia.findFirst.mockResolvedValue({
       id: 4,
       gradoId: gradoMateria,
+      numeroPeriodos: 2,
     });
     prisma.docente.findFirst.mockResolvedValue({
       id: 5,
@@ -78,6 +80,16 @@ describe('AsignacionesAcademicasService', () => {
   }
 
   beforeEach(() => {
+    tx = {
+      periodoEvaluacion: {
+        updateMany: jest.fn(),
+        deleteMany: jest.fn(),
+        createMany: jest.fn(),
+      },
+      calificacion: { count: jest.fn().mockResolvedValue(0) },
+      historialCalificacion: { count: jest.fn().mockResolvedValue(0) },
+      asignacionAcademica: { delete: jest.fn(), update: jest.fn() },
+    };
     prisma = {
       escuela: { findUnique: jest.fn() },
       cicloEscolar: { findFirst: jest.fn(), findMany: jest.fn() },
@@ -93,6 +105,8 @@ describe('AsignacionesAcademicasService', () => {
         delete: jest.fn(),
       },
       calificacion: { count: jest.fn() },
+      historialCalificacion: { count: jest.fn() },
+      $transaction: jest.fn((callback) => callback(tx)),
     };
 
     service = new AsignacionesAcademicasService(prisma as PrismaService);
@@ -258,6 +272,12 @@ describe('AsignacionesAcademicasService', () => {
           materiaId: 4,
           docenteId: 5,
           activo: true,
+          periodoEvaluacion: {
+            create: [
+              { escuelaId: 1, numero: 1 },
+              { escuelaId: 1, numero: 2 },
+            ],
+          },
         },
       });
       expect(resultado).toEqual(asignacionMapeada);
@@ -382,11 +402,11 @@ describe('AsignacionesAcademicasService', () => {
       prisma.escuela.findUnique.mockResolvedValue({ id: 1 });
       prisma.asignacionAcademica.findFirst.mockResolvedValue({ id: 10 });
       prisma.calificacion.count.mockResolvedValue(0);
-      prisma.asignacionAcademica.delete.mockResolvedValue(asignacionBase);
+      tx.asignacionAcademica.delete.mockResolvedValue(asignacionBase);
 
       const resultado = await service.eliminar(10, 1);
 
-      expect(prisma.asignacionAcademica.delete).toHaveBeenCalledWith({
+      expect(tx.asignacionAcademica.delete).toHaveBeenCalledWith({
         where: { id: 10 },
       });
       expect(resultado).toEqual({
@@ -398,12 +418,12 @@ describe('AsignacionesAcademicasService', () => {
     it('rechaza eliminar cuando tiene calificaciones', async () => {
       prisma.escuela.findUnique.mockResolvedValue({ id: 1 });
       prisma.asignacionAcademica.findFirst.mockResolvedValue({ id: 10 });
-      prisma.calificacion.count.mockResolvedValue(2);
+      tx.calificacion.count.mockResolvedValue(2);
 
       await expect(service.eliminar(10, 1)).rejects.toBeInstanceOf(
         ConflictException,
       );
-      expect(prisma.asignacionAcademica.delete).not.toHaveBeenCalled();
+      expect(tx.asignacionAcademica.delete).not.toHaveBeenCalled();
     });
 
     it('rechaza una asignación inexistente', async () => {

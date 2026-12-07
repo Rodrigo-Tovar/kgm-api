@@ -8,13 +8,20 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { EscuelaScopeGuard } from '../auth/escuela-scope.guard';
 import { AsignacionesAcademicasService } from './asignaciones-academicas.service';
 import { ActualizarAsignacionAcademicaDto } from './dto/actualizar-asignacion-academica.dto';
 import { CrearAsignacionAcademicaDto } from './dto/crear-asignacion-academica.dto';
 import { ListarAsignacionesAcademicasQueryDto } from './dto/listar-asignaciones-academicas-query.dto';
 
 @Controller('asignaciones-academicas')
+@UseGuards(JwtAuthGuard, RolesGuard, EscuelaScopeGuard)
+@Roles('ADMINISTRADOR')
 export class AsignacionesAcademicasController {
   constructor(
     private readonly asignacionesAcademicasService: AsignacionesAcademicasService,

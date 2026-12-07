@@ -39,11 +39,22 @@ services:
     container_name: kgm-api
     restart: unless-stopped
     init: true
-    command: sh -c "npx prisma generate && npm run start:dev"
+    command: sh -c "npm install && npm run prisma:deploy && npm run start:dev"
     ports:
       - "${API_PORT:-3000}:3000"
     environment:
       PORT: 3000
+      NODE_ENV: ${NODE_ENV:-development}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}
+      ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-900}
+      REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-604800}
+      REFRESH_COOKIE_NAME: ${REFRESH_COOKIE_NAME:-kgm_refresh}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      ADMIN_BOOTSTRAP_SECRET: ${ADMIN_BOOTSTRAP_SECRET:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174}
       DATABASE_URL: postgresql://${POSTGRES_USER:-kgm}:${POSTGRES_PASSWORD:-kgm}@db:5432/${POSTGRES_DB:-kgm}?schema=public
       CHOKIDAR_USEPOLLING: "true"
       WATCHPACK_POLLING: "true"
@@ -75,7 +86,26 @@ services:
     depends_on:
       - api
 
+  app-tutores:
+    build:
+      context: ../kgm-app-tutores
+      dockerfile: Dockerfile.dev
+    container_name: kgm-app-tutores
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${TUTORES_APP_PORT:-5174}:5174"
+    environment:
+      VITE_API_URL: http://localhost:${API_PORT:-3000}
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ../kgm-app-tutores:/app
+      - kgm-app-tutores-node-modules:/app/node_modules
+    depends_on:
+      - api
+
 volumes:
   kgm-db-data:
   kgm-app-node-modules:
+  kgm-app-tutores-node-modules:
   kgm-api-uploads:

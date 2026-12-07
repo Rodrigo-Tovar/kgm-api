@@ -59,18 +59,35 @@ export class AlumnosService {
   async crear(dto: CrearAlumnoDto) {
     await this.validarEscuela(dto.escuelaId);
 
+    const curp = dto.curp.trim().toUpperCase();
+
+    const inicial = (valor?: string): string =>
+      valor?.trim()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .match(/[A-Z]/)?.[0] ?? '';
+
+    const nombreInicial = inicial(dto.nombre);
+    const paternoInicial = inicial(dto.apellidoPaterno);
+    const maternoInicial = inicial(dto.apellidoMaterno);
+
+    if (!nombreInicial || !paternoInicial) {
+      throw new BadRequestException(
+        'El nombre y apellido paterno deben contener letras.',
+      );
+    }
+
+    const iniciales =
+      nombreInicial + paternoInicial + maternoInicial;
+
     const existente = await this.prisma.alumno.findFirst({
-      where: {
-        OR: [
-          { matricula: dto.matricula },
-          { curp: dto.curp },
-        ],
-      },
+      where: { curp },
     });
 
     if (existente) {
       throw new ConflictException(
-        'Ya existe un alumno con esa matrícula o CURP.',
+        'Ya existe un alumno con esa CURP.',
       );
     }
 
@@ -103,12 +120,66 @@ export class AlumnosService {
       }
     }
 
+    const parentesco = dto.tutorParentesco?.trim();
+
+    const parentescosPermitidos = [
+      'Madre',
+      'Padre',
+      'Abuela',
+      'Abuelo',
+      'Hermano/a',
+      'Tia',
+      'Tio',
+      'Familiar',
+      'Tutor legal',
+      'Otro',
+    ];
+
+    if (dto.tutorId !== undefined &&
+        (!parentesco || !parentescosPermitidos.includes(parentesco))) {
+      throw new BadRequestException(
+        'Selecciona un parentesco valido para el tutor.',
+      );
+    }
+
+    if (dto.tutorId === undefined && parentesco) {
+      throw new BadRequestException(
+        'Selecciona un tutor para indicar su parentesco.',
+      );
+    }
+
+    if (dto.tutorId !== undefined) {
+      const tutor = await this.prisma.tutor.findFirst({
+        where: {
+          id: dto.tutorId,
+          escuelaId: dto.escuelaId,
+        },
+        select: { id: true },
+      });
+
+      if (!tutor) {
+        throw new NotFoundException(
+          'El tutor seleccionado no existe en esta escuela.',
+        );
+      }
+    }
+
     const alumno = await this.prisma.$transaction(async (tx) => {
+      const [secuencia] = await tx.$queryRaw<
+        { consecutivo: bigint }[]
+      >`SELECT nextval('alumno_matricula_seq') AS consecutivo`;
+
+      const consecutivo = secuencia.consecutivo
+        .toString()
+        .padStart(3, '0');
+
+      const matricula = `A-${iniciales}-${consecutivo}`;
+
       const nuevoAlumno = await tx.alumno.create({
         data: {
           escuelaId: dto.escuelaId,
-          matricula: dto.matricula.trim(),
-          curp: dto.curp.trim().toUpperCase(),
+          matricula,
+          curp,
           nombre: dto.nombre.trim(),
           apellidoPaterno: dto.apellidoPaterno.trim(),
           apellidoMaterno: dto.apellidoMaterno?.trim() || null,
@@ -134,14 +205,37 @@ export class AlumnosService {
         });
       }
 
+      if (dto.tutorId !== undefined) {
+        await tx.alumnoTutor.create({
+          data: {
+            escuelaId: dto.escuelaId,
+            alumnoId: nuevoAlumno.id,
+            tutorId: dto.tutorId,
+            parentesco,
+            esPrincipal: true,
+          },
+        });
+      }
+
       return nuevoAlumno;
+    }).catch((error: unknown) => {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'Ya existe un alumno con esa matricula o CURP.',
+        );
+      }
+
+      throw error;
     });
 
-    return this.obtenerPorId(alumno.id);
+    return this.obtenerPorId(alumno.id, dto.escuelaId);
   }
-  async obtenerPorId(id: number) {
-    const alumno = await this.prisma.alumno.findUnique({
-      where: { id },
+  async obtenerPorId(id: number, escuelaId: number) {
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id, escuelaId },
       include: {
         alumnogrupo: {
           where: { activo: true },
@@ -166,7 +260,15 @@ export class AlumnosService {
     }
 
     const inscripcion = alumno.alumnogrupo[0] ?? null;
-    const tutorPrincipal = alumno.alumnotutor[0]?.tutor ?? null;
+    const relacionTutor = alumno.alumnotutor[0];
+
+    const tutorPrincipal = relacionTutor
+      ? {
+          ...relacionTutor.tutor,
+          parentesco:
+            relacionTutor.parentesco ?? relacionTutor.tutor.parentesco,
+        }
+      : null;
 
     return {
       id: alumno.id,
@@ -301,6 +403,22 @@ export class AlumnosService {
       );
     }
 
+    const asignacionActiva = await this.prisma.alumnoGrupo.findFirst({
+      where: { alumnoId, escuelaId, activo: true },
+      include: {
+        grupo: { include: { grado: true } },
+        ciclo: true,
+      },
+    });
+    if (asignacionActiva) {
+      const cicloActual =
+        asignacionActiva.ciclo.nombre ??
+        `${asignacionActiva.ciclo.fechaInicio.getUTCFullYear()}-${asignacionActiva.ciclo.fechaFin.getUTCFullYear()}`;
+      throw new ConflictException(
+        `El alumno ya tiene una asignación activa en ${asignacionActiva.grupo.grado.nombre} ${asignacionActiva.grupo.nombre} para el ciclo ${cicloActual}. Solo puede tener una asignación activa a la vez.`,
+      );
+    }
+
     const ciclo = await this.prisma.cicloEscolar.findFirst({
       where: { id: dto.cicloId, escuelaId },
       select: { id: true },
@@ -365,7 +483,7 @@ export class AlumnosService {
         error.code === 'P2002'
       ) {
         throw new ConflictException(
-          'El alumno ya tiene una asignaciÃ³n registrada para ese ciclo escolar.',
+          'El alumno ya tiene una asignación activa o un registro previo para ese ciclo escolar.',
         );
       }
       throw error;
@@ -381,9 +499,13 @@ export class AlumnosService {
     return alumnoActualizado;
   }
 
-  async actualizar(id: number, dto: ActualizarAlumnoDto) {
-    const existe = await this.prisma.alumno.findUnique({
-      where: { id },
+  async actualizar(
+    id: number,
+    dto: ActualizarAlumnoDto,
+    escuelaId: number,
+  ) {
+    const existe = await this.prisma.alumno.findFirst({
+      where: { id, escuelaId },
       include: {
         alumnogrupo: {
           where: { activo: true },
@@ -496,7 +618,7 @@ export class AlumnosService {
       }
     });
 
-    return this.obtenerPorId(id);
+    return this.obtenerPorId(id, escuelaId);
   }
 
   private async validarEscuela(escuelaId: number) {
