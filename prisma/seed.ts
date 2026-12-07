@@ -399,6 +399,19 @@ async function main() {
       matriculas: ['DEMO-ALU-006', 'DEMO-ALU-007'],
     },
   ];
+  const cuentasTutorSemilla: Record<
+    string,
+    { email: string; password: string }
+  > = {
+    TOPE800101MDFRNR01: {
+      email: 'patricia.perez@familias.kgm.test',
+      password: 'proyectoKGM123!',
+    },
+    LOCA780425HDFRNR02: {
+      email: 'roberto.lopez@familias.kgm.test',
+      password: 'proyectoKGM123!',
+    },
+  };
   const tutores = new Map<string, { id: number }>();
   for (const datos of tutoresSemilla) {
     const { matriculas, ...datosTutor } = datos;
@@ -432,7 +445,11 @@ async function main() {
       if (relacion) {
         await prisma.alumnoTutor.update({
           where: { id: relacion.id },
-          data: { escuelaId: escuelaDesarrollo.id, esPrincipal },
+          data: {
+            escuelaId: escuelaDesarrollo.id,
+            esPrincipal,
+            parentesco: datos.parentesco,
+          },
         });
       } else {
         await prisma.alumnoTutor.create({
@@ -441,10 +458,53 @@ async function main() {
             alumnoId: alumno.id,
             tutorId: tutor.id,
             esPrincipal,
+            parentesco: datos.parentesco,
           },
         });
       }
     }
+  }
+
+  for (const [curp, cuenta] of Object.entries(cuentasTutorSemilla)) {
+    const tutor = tutores.get(curp);
+    if (!tutor) throw new Error(`No se encontró el tutor ${curp}.`);
+
+    const correo = cuenta.email.toLowerCase();
+    const password = await new PasswordService().hash(cuenta.password);
+    const usuarioExistente = await prisma.usuario.findFirst({
+      where: { email: { equals: correo, mode: 'insensitive' } },
+      select: { id: true, rol: true },
+    });
+
+    if (usuarioExistente && usuarioExistente.rol !== 'TUTOR') {
+      throw new Error(
+        `El correo ${correo} ya está vinculado a un usuario ${usuarioExistente.rol}; no se modificó.`,
+      );
+    }
+
+    const usuario = usuarioExistente
+      ? await prisma.usuario.update({
+          where: { id: usuarioExistente.id },
+          data: {
+            escuelaId: escuelaDesarrollo.id,
+            email: correo,
+            password,
+            rol: 'TUTOR',
+          },
+        })
+      : await prisma.usuario.create({
+          data: {
+            escuelaId: escuelaDesarrollo.id,
+            email: correo,
+            password,
+            rol: 'TUTOR',
+          },
+        });
+
+    await prisma.tutor.update({
+      where: { id: tutor.id },
+      data: { usuarioId: usuario.id },
+    });
   }
 
   const cicloActual = ciclos.get('2026-2027');
@@ -665,6 +725,92 @@ async function main() {
     indiceAlumno += 1;
   }
 
+  const reportesSemilla = [
+    {
+      matricula: 'DEMO-ALU-001',
+      tipo: 'Conducta',
+      asunto: 'Interrupción reiterada en clase',
+      descripcion:
+        'Se registra interrupción constante durante la sesión y falta de atención a las indicaciones del docente.',
+      estado: 'En seguimiento',
+      fecha: fecha('2026-09-18'),
+      docenteCurp: 'GODE900101HDFRPN01',
+    },
+    {
+      matricula: 'DEMO-ALU-001',
+      tipo: 'Administrativo',
+      asunto: 'Documentación pendiente de entrega',
+      descripcion:
+        'Falta entregar copia de comprobante de domicilio en el expediente del alumno.',
+      estado: 'Resuelto',
+      fecha: fecha('2026-10-02'),
+      docenteCurp: null,
+    },
+    {
+      matricula: 'DEMO-ALU-002',
+      tipo: 'Conducta',
+      asunto: 'Conflicto con un compañero',
+      descripcion:
+        'Se atendió un desacuerdo con un compañero durante el receso; se aplicó diálogo restaurativo.',
+      estado: 'Cerrado',
+      fecha: fecha('2026-10-20'),
+      docenteCurp: 'MATT850215HDFRPN02',
+    },
+    {
+      matricula: 'DEMO-ALU-002',
+      tipo: 'Conducta',
+      asunto: 'Uso de dispositivo durante clase',
+      descripcion:
+        'El alumno utilizó el teléfono móvil sin autorización durante la clase de Ciencias Naturales.',
+      estado: 'En seguimiento',
+      fecha: fecha('2026-11-05'),
+      docenteCurp: 'TORS820310MDFRPN03',
+    },
+  ];
+
+  for (const datos of reportesSemilla) {
+    const alumno = alumnos.get(datos.matricula);
+    if (!alumno) {
+      throw new Error(`No se encontró el alumno ${datos.matricula}.`);
+    }
+    const docente = datos.docenteCurp
+      ? docentes.get(datos.docenteCurp)
+      : null;
+    if (datos.docenteCurp && !docente) {
+      throw new Error(`No se encontró el docente ${datos.docenteCurp}.`);
+    }
+
+    const existente = await prisma.reporteAlumno.findFirst({
+      where: {
+        escuelaId: escuelaDesarrollo.id,
+        alumnoId: alumno.id,
+        cicloId: cicloActual.id,
+        asunto: datos.asunto,
+      },
+      select: { id: true },
+    });
+    const data = {
+      escuelaId: escuelaDesarrollo.id,
+      alumnoId: alumno.id,
+      cicloId: cicloActual.id,
+      docenteId: docente?.id ?? null,
+      tipo: datos.tipo,
+      asunto: datos.asunto,
+      descripcion: datos.descripcion,
+      estado: datos.estado,
+      fecha: datos.fecha,
+    };
+
+    if (existente) {
+      await prisma.reporteAlumno.update({
+        where: { id: existente.id },
+        data,
+      });
+    } else {
+      await prisma.reporteAlumno.create({ data });
+    }
+  }
+
   const correoAdministrador = administradorSemilla.email.toLocaleLowerCase();
   const passwordAdministrador = await new PasswordService().hash(
     administradorSemilla.password,
@@ -735,9 +881,12 @@ async function main() {
   console.log(`Seed de desarrollo completada para escuela ${escuelaDesarrollo.id}.`);
   console.log(`Administrador de demostración listo: ${correoAdministrador}.`);
   console.log(
+    `Cuentas de tutor: ${Object.keys(cuentasTutorSemilla).length} (contraseña ${cuentasTutorSemilla.TOPE800101MDFRNR01.password}).`,
+  );
+  console.log(
     `${docentes.size} docentes, ${alumnos.size} alumnos, ${tutores.size} tutores, ` +
-      `${grados.size} grados, ${grupos.size} grupos, ${ciclos.size} ciclos y ` +
-      `${asignaciones.size} asignaciones académicas preparados.`,
+      `${grados.size} grados, ${grupos.size} grupos, ${ciclos.size} ciclos, ` +
+      `${asignaciones.size} asignaciones académicas y ${reportesSemilla.length} reportes preparados.`,
   );
 }
 
